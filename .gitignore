@@ -1,0 +1,14 @@
+build/
+cmake-build-*/
+compile_commands.json
+
+.agents/
+.impeccable/
+.omp/
+.opencode/
+.pi/
+skills-lock.json
+
+.DS_Store
+*.swp
+*~

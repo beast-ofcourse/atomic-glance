@@ -19,8 +19,11 @@ std::size_t estimate_text_bytes(const TextPage& page) {
 
 }  // namespace
 
-DocumentWorker::DocumentWorker(std::shared_ptr<Document> document, std::size_t cache_budget_bytes)
-    : document_(std::move(document)), render_cache_(cache_budget_bytes), text_cache_(32ULL << 20) {}
+DocumentWorker::DocumentWorker(std::shared_ptr<Document> document, std::size_t cache_budget_bytes,
+                               std::size_t thread_count)
+    : document_(std::move(document)), render_cache_(cache_budget_bytes), text_cache_(32ULL << 20),
+      thread_count_(thread_count > 0 ? thread_count
+                                     : std::clamp<std::size_t>(std::thread::hardware_concurrency() / 2, 1, 4)) {}
 
 DocumentWorker::~DocumentWorker() { stop(); }
 
@@ -34,7 +37,8 @@ void DocumentWorker::start() {
     if (started_ || !document_) return;
     stopping_ = false;
     started_ = true;
-    thread_ = std::thread(&DocumentWorker::run, this);
+    threads_.reserve(thread_count_);
+    for (std::size_t i = 0; i < thread_count_; ++i) threads_.emplace_back(&DocumentWorker::run, this);
 }
 
 void DocumentWorker::stop() {
@@ -45,7 +49,10 @@ void DocumentWorker::stop() {
         queue_.clear();
     }
     cv_.notify_all();
-    if (thread_.joinable()) thread_.join();
+    for (auto& thread : threads_) {
+        if (thread.joinable()) thread.join();
+    }
+    threads_.clear();
     std::lock_guard lock(mutex_);
     started_ = false;
 }

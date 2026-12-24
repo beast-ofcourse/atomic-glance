@@ -13,6 +13,8 @@
 #include <thread>
 #include <vector>
 
+#include <zlib.h>
+
 #include "core/document.hpp"
 #include "core/extension.hpp"
 #include "core/lru_cache.hpp"
@@ -619,6 +621,205 @@ void test_extension_manifest_errors() {
     CHECK(!manager.invoke_command("does.not.exist"));
 }
 
+struct RgbImage {
+    int width = 0;
+    int height = 0;
+    std::vector<std::uint8_t> rgb;
+};
+
+std::uint8_t paeth(std::uint8_t a, std::uint8_t b, std::uint8_t c) {
+    const int p = static_cast<int>(a) + static_cast<int>(b) - static_cast<int>(c);
+    const int pa = std::abs(p - static_cast<int>(a));
+    const int pb = std::abs(p - static_cast<int>(b));
+    const int pc = std::abs(p - static_cast<int>(c));
+    if (pa <= pb && pa <= pc) return a;
+    return pb <= pc ? b : c;
+}
+
+bool read_png(const std::string& path, RgbImage& out) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return false;
+    const std::vector<std::uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    static constexpr std::uint8_t kSignature[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+    if (data.size() < 8 || !std::equal(data.begin(), data.begin() + 8, kSignature)) return false;
+    std::vector<std::uint8_t> idat;
+    int color_type = 2;
+    std::size_t pos = 8;
+    while (pos + 12 <= data.size()) {
+        const std::size_t length = (static_cast<std::size_t>(data[pos]) << 24) |
+                                   (static_cast<std::size_t>(data[pos + 1]) << 16) |
+                                   (static_cast<std::size_t>(data[pos + 2]) << 8) | data[pos + 3];
+        const std::string type(reinterpret_cast<const char*>(data.data() + pos + 4), 4);
+        if (pos + 12 + length > data.size()) return false;
+        const std::uint8_t* chunk = data.data() + pos + 8;
+        if (type == "IHDR") {
+            if (length < 13 || chunk[8] != 8 || (chunk[9] != 2 && chunk[9] != 6) || chunk[10] != 0 ||
+                chunk[11] != 0 || chunk[12] != 0) {
+                return false;
+            }
+            color_type = chunk[9];
+            out.width = static_cast<int>((static_cast<std::uint32_t>(chunk[0]) << 24) |
+                                         (static_cast<std::uint32_t>(chunk[1]) << 16) |
+                                         (static_cast<std::uint32_t>(chunk[2]) << 8) | chunk[3]);
+            out.height = static_cast<int>((static_cast<std::uint32_t>(chunk[4]) << 24) |
+                                          (static_cast<std::uint32_t>(chunk[5]) << 16) |
+                                          (static_cast<std::uint32_t>(chunk[6]) << 8) | chunk[7]);
+        } else if (type == "IDAT") {
+            idat.insert(idat.end(), chunk, chunk + length);
+        } else if (type == "IEND") {
+            break;
+        }
+        pos += 12 + length;
+    }
+    if (out.width <= 0 || out.height <= 0 || idat.empty()) return false;
+    const int bpp = color_type == 6 ? 4 : 3;
+    uLongf raw_size = static_cast<uLongf>(static_cast<std::size_t>(out.width) * static_cast<std::size_t>(bpp) + 1) *
+                      static_cast<std::size_t>(out.height);
+    std::vector<std::uint8_t> raw(raw_size);
+    if (uncompress(raw.data(), &raw_size, idat.data(), static_cast<uLong>(idat.size())) != Z_OK) return false;
+    const std::size_t stride = static_cast<std::size_t>(out.width) * static_cast<std::size_t>(bpp);
+    out.rgb.assign(static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height) * 3, 0);
+    std::vector<std::uint8_t> prev(stride, 0);
+    std::vector<std::uint8_t> row(stride, 0);
+    for (int y = 0; y < out.height; ++y) {
+        const std::size_t offset = static_cast<std::size_t>(y) * (stride + 1);
+        if (offset + stride + 1 > raw_size) return false;
+        const std::uint8_t filter = raw[offset];
+        const std::uint8_t* src = raw.data() + offset + 1;
+        for (std::size_t i = 0; i < stride; ++i) {
+            const std::uint8_t a = i >= static_cast<std::size_t>(bpp) ? row[i - bpp] : 0;
+            const std::uint8_t b = prev[i];
+            const std::uint8_t c = i >= static_cast<std::size_t>(bpp) ? prev[i - bpp] : 0;
+            std::uint8_t value = src[i];
+            if (filter == 1) value = static_cast<std::uint8_t>(value + a);
+            else if (filter == 2) value = static_cast<std::uint8_t>(value + b);
+            else if (filter == 3) value = static_cast<std::uint8_t>(value + (a + b) / 2);
+            else if (filter == 4) value = static_cast<std::uint8_t>(value + paeth(a, b, c));
+            else if (filter != 0) return false;
+            row[i] = value;
+        }
+        for (int x = 0; x < out.width; ++x) {
+            const std::size_t dst = (static_cast<std::size_t>(y) * static_cast<std::size_t>(out.width) +
+                                     static_cast<std::size_t>(x)) * 3;
+            out.rgb[dst] = row[static_cast<std::size_t>(x) * bpp];
+            out.rgb[dst + 1] = row[static_cast<std::size_t>(x) * bpp + 1];
+            out.rgb[dst + 2] = row[static_cast<std::size_t>(x) * bpp + 2];
+        }
+        prev = row;
+    }
+    return true;
+}
+
+void test_reference_renders() {
+    struct Case {
+        const char* pdf;
+        const char* password;
+        int page;
+        const char* reference;
+        double max_mae;
+        double max_outlier_pct;
+    };
+    const Case cases[] = {
+        {"sample.pdf", "", 0, "sample-0.png", 2.0, 3.0},
+        {"sample.pdf", "", 1, "sample-1.png", 1.5, 2.5},
+        {"sample.pdf", "", 2, "sample-2.png", 4.0, 2.5},
+        {"sample.pdf", "", 4, "sample-4.png", 1.5, 2.5},
+        {"sample.pdf", "", 7, "sample-7.png", 1.5, 2.5},
+        {"sample.pdf", "", 8, "sample-8.png", 1.5, 2.5},
+        {"sample.pdf", "", 12, "sample-12.png", 1.5, 2.5},
+        {"mixed.pdf", "", 0, "mixed-0.png", 1.5, 1.5},
+        {"mixed.pdf", "", 1, "mixed-1.png", 1.5, 1.5},
+        {"mixed.pdf", "", 2, "mixed-2.png", 1.5, 2.0},
+        {"encrypted.pdf", "glance", 0, "encrypted-0.png", 1.0, 1.5},
+        {"large.pdf", "", 0, "large-0.png", 3.0, 7.0},
+        {"features.pdf", "", 0, "features-0.png", 3.0, 3.0},
+        {"features.pdf", "", 1, "features-1.png", 4.0, 5.0},
+        {"features.pdf", "", 2, "features-2.png", 1.5, 2.0},
+        {"features.pdf", "", 3, "features-3.png", 1.0, 1.0},
+        {"jpeg.pdf", "", 0, "jpeg-0.png", 1.0, 0.5},
+        {"jpeg.pdf", "", 1, "jpeg-1.png", 1.0, 0.5},
+    };
+    for (const Case& item : cases) {
+        RgbImage ref;
+        CHECK(read_png(g_fixtures + "/reference/" + item.reference, ref));
+        std::string error;
+        auto doc = ag::Document::open(g_fixtures + "/" + item.pdf, item.password, error);
+        CHECK(doc != nullptr);
+        if (!doc || ref.rgb.empty()) continue;
+        const ag::RenderResult rendered = doc->render_page(item.page, 0.5, ag::kDefaultMaxPixels);
+        CHECK(rendered.ok());
+        CHECK_EQ(rendered.width, ref.width);
+        CHECK_EQ(rendered.height, ref.height);
+        if (!rendered.ok() || rendered.width != ref.width || rendered.height != ref.height) continue;
+        double sum = 0.0;
+        std::size_t outliers = 0;
+        const std::size_t pixels = static_cast<std::size_t>(ref.width) * static_cast<std::size_t>(ref.height);
+        for (std::size_t i = 0; i < pixels; ++i) {
+            int max_diff = 0;
+            for (int c = 0; c < 3; ++c) {
+                const int diff = std::abs(static_cast<int>(rendered.rgba[i * 4 + c]) -
+                                          static_cast<int>(ref.rgb[i * 3 + c]));
+                sum += diff;
+                max_diff = std::max(max_diff, diff);
+            }
+            if (max_diff > 16) ++outliers;
+        }
+        const double mae = sum / static_cast<double>(pixels * 3);
+        const double outlier_pct = 100.0 * static_cast<double>(outliers) / static_cast<double>(pixels);
+        if (mae > item.max_mae || outlier_pct > item.max_outlier_pct) {
+            std::cerr << "Reference mismatch for " << item.reference << ": MAE=" << mae
+                      << " outliers=" << outlier_pct << "%\n";
+            ++g_failures;
+        }
+    }
+}
+
+void test_malformed_pdfs() {
+    std::ifstream input(g_fixtures + "/mixed.pdf", std::ios::binary);
+    const std::vector<std::uint8_t> original((std::istreambuf_iterator<char>(input)),
+                                             std::istreambuf_iterator<char>());
+    CHECK(!original.empty());
+    std::uint32_t state = 0x9E3779B9U;
+    auto next = [&] {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        return state;
+    };
+    const std::string path = g_temp + "/fuzz.pdf";
+    for (int iteration = 0; iteration < 120; ++iteration) {
+        std::vector<std::uint8_t> bytes = original;
+        const int edits = 1 + static_cast<int>(next() % 6);
+        for (int e = 0; e < edits && !bytes.empty(); ++e) {
+            const std::size_t at = next() % bytes.size();
+            if ((next() & 3U) == 0) {
+                bytes.resize(at);
+            } else {
+                bytes[at] = static_cast<std::uint8_t>(next());
+            }
+        }
+        {
+            std::ofstream out(path, std::ios::binary);
+            out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        }
+        std::string error;
+        auto doc = ag::Document::open(path, "", error);
+        if (!doc || doc->needs_password()) continue;
+        doc->outline();
+        doc->all_page_sizes();
+        const int count = std::min(doc->info().page_count, 3);
+        for (int page = 0; page < count; ++page) {
+            doc->page_text(page);
+            doc->links(page);
+            const auto rendered = doc->render_page(page, 0.25, 1'000'000);
+            if (rendered.ok()) {
+                CHECK_EQ(rendered.rgba.size(), static_cast<std::size_t>(rendered.width) *
+                                                   static_cast<std::size_t>(rendered.height) * 4);
+            }
+        }
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -649,6 +850,8 @@ int main() {
     test_persistence();
     test_extensions();
     test_extension_manifest_errors();
+    test_reference_renders();
+    test_malformed_pdfs();
 
     if (g_failures == 0) {
         std::cout << "All core tests passed.\n";

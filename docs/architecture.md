@@ -4,8 +4,8 @@ Atomic Glance is split into a portable C++20 core (`ag_core`), a GTK4 desktop fr
 
 ## Design principles
 
-- **One engine, small surface.** MuPDF is wrapped by a single `ag::Document` class. Everything else works with plain structs (`RenderResult`, `TextPage`, `SearchHit`, `OutlineItem`, `Link`).
-- **Rendering never blocks the UI.** Page, thumbnail, text, and search work runs on one dedicated worker thread; the UI thread only lays out, uploads textures, and paints.
+- **One engine, small surface.** The native `ag::pdf::Engine` is wrapped by a single `ag::Document` class. Everything else works with plain structs (`RenderResult`, `TextPage`, `SearchHit`, `OutlineItem`, `Link`).
+- **Rendering never blocks the UI.** Page, thumbnail, text, and search work runs on a priority-ordered worker pool; the UI thread only lays out, uploads textures, and paints.
 - **Bounded memory.** Render results, extracted text, and uploaded page textures live in byte-budgeted LRU caches (192 MiB, 32 MiB, and 256 MiB).
 - **Explicit lifetime.** Asynchronous callbacks carry a `weak_ptr` to an `AsyncGate` and a document generation counter, so results for closed windows or replaced documents are dropped without touching freed state.
 - **Extensions are isolated and optional.** Each extension has a private Lua state with its own allocator, instruction hook, and curated API. The core never depends on a specific extension.
@@ -15,8 +15,10 @@ Atomic Glance is split into a portable C++20 core (`ag_core`), a GTK4 desktop fr
 
 ```
 src/core/
-  document.*        MuPDF wrapper: open/unlock, metadata, page sizes, outline, links, text, render
-  worker.*          DocumentWorker: single thread, priority queue, dedup, render/text LRU caches, search
+  document.*        Thin adapter over ag::pdf::Engine: open/unlock, metadata, page sizes, outline, links, text, render
+  buffer_pool.hpp   Recycled pixel buffers for render results
+  document_types.hpp Stable value types for the engine API
+  worker.*          DocumentWorker: parallel thread pool, priority queue, dedup, render/text LRU caches, search
   lru_cache.hpp     Thread-safe byte-bounded LRU cache
   render_types.hpp  PageSize, Rect, RenderResult, compute_target_size
   search.*          Case-insensitive Unicode search with whitespace normalization
@@ -35,18 +37,19 @@ src/ui/
   extension_host.*  ExtensionHost implementation and extension UI refresh/keybinding/command plumbing
   theme.*           Light/dark palettes and generated CSS
 
+src/pdf/            Native PDF engine (see PDF_ENGINE_ARCHITECTURE.md)
 src/cli/main.cpp    Headless commands: info, render, text, search, outline, benchmark, extensions, run-command, install-extension
 ```
 
 ## Document layer
 
-`ag::Document` owns an `fz_context` and an `fz_document` for one file. It exposes:
+`ag::Document` owns a `std::unique_ptr<ag::pdf::Engine>` and exposes:
 
-- `open(path, password, error)` — opens the file with MuPDF, extracts metadata, page count, and encryption flags. A password-protected file opens successfully with `needs_password() == true`; `unlock(password, error)` retries the authentication.
+- `open(path, password, error)` — opens the document with the native engine, extracts metadata, page count, and encryption flags. A password-protected file opens successfully with `needs_password() == true`; `unlock(password, error)` retries authentication.
 - `page_size`, `all_page_sizes`, `page_label`, `outline`, `links`, `page_text`, `resolve_internal_link`.
 - `render_page(page, scale, max_pixels)` — renders to tightly packed RGBA8 with a top-left origin.
 
-Every public method takes the document's internal mutex, so the UI and worker can share one `Document` safely. MuPDF signals errors with `longjmp`; `document.cpp` never keeps nontrivial C++ objects alive across `fz_try`, declares locals modified inside the try block with `fz_var`, and catches with `fz_catch` so no exception escapes into C++ callers. MuPDF's default error and warning printers are silenced per context; failures are returned as strings.
+`ag::pdf::Engine` is thread-safe for concurrent page rendering and text extraction. Its `File` parses the xref and page tree lazily, caches decoded objects and streams, and protects mutable cache state with recursive mutexes; fonts guard FreeType face state and glyph masks per font; the render cache shares fonts and decoded images across pages. Errors are returned as strings or result fields, never as exceptions or `longjmp`.
 
 ### Render sizing
 
@@ -216,5 +219,5 @@ UI flows are exercised interactively through the AT-SPI accessibility tree (acti
 ## Cross-platform
 
 - `platform_paths.cpp` is the only OS-specific core file: `APPDATA`/`LOCALAPPDATA` on Windows, `Library/Application Support` on macOS, XDG on Linux; executable directory via `GetModuleFileNameW`, `_NSGetExecutablePath`, or `/proc/self/exe`.
-- The core uses only the C++ standard library, Lua, zlib, and MuPDF. The UI uses GTK4, which is available on Linux, macOS, and Windows.
-- CMake selects `/W4` for MSVC and `-Wall -Wextra -Wpedantic` for GCC/Clang, and resolves MuPDF from standard locations, `MUPDF_LIB_DIR`, or an explicit `-DMUPDF_LIBRARY=`.
+- The core uses the C++ standard library, Lua, zlib, FreeType, lcms2, and OpenSSL. The UI uses GTK4, which is available on Linux, macOS, and Windows.
+- CMake selects `/W4` for MSVC and `-Wall -Wextra -Wpedantic` for GCC/Clang, and optionally builds the competitive benchmark harness with `AG_BUILD_BENCHMARKS=ON`.

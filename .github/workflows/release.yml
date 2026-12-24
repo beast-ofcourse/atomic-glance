@@ -1,0 +1,235 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to release (for example v0.1.0)
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CMAKE_BUILD_TYPE: Release
+
+jobs:
+  build-linux:
+    name: Linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config libgtk-4-dev liblua5.4-dev \
+            zlib1g-dev libfreetype-dev liblcms2-dev libssl-dev gnupg
+      - name: Build optimized binaries
+        env:
+          SOURCE_DATE_EPOCH: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON \
+            -DCMAKE_CXX_FLAGS="-O3 -ffile-prefix-map=$PWD=."
+          cmake --build build -j
+          ctest --test-dir build --output-on-failure
+      - name: Package release
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          VERSION="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${VERSION#v}"
+          python3 scripts/package_release.py --build-dir build --version "$VERSION" \
+            --os linux --arch "${{ matrix.arch }}" --out-dir dist
+      - name: GPG sign archive (when key is configured)
+        if: ${{ secrets.GPG_PRIVATE_KEY != '' && secrets.GPG_PASSPHRASE != '' }}
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          echo "$GPG_PRIVATE_KEY" | base64 --decode | gpg --batch --import
+          for file in dist/*.tar.gz; do
+            gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" \
+              --detach-sign --armor -o "$file.asc" "$file"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: dist/*
+
+  build-macos:
+    name: macOS ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: macos-15-intel
+          - arch: arm64
+            runner: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - name: Install dependencies
+        run: |
+          brew update
+          brew install cmake ninja pkg-config gtk+4 lua@5.4 zlib freetype lcms2 openssl@3
+      - name: Build optimized binaries
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix lua@5.4)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON \
+            -DCMAKE_CXX_FLAGS="-O3 -ffile-prefix-map=$PWD=."
+          cmake --build build -j
+          ctest --test-dir build --output-on-failure
+      - name: Sign binaries (Developer ID or ad-hoc)
+        env:
+          CERT_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          SIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [ -n "$CERT_P12" ] && [ -n "$SIGN_IDENTITY" ]; then
+            KEYCHAIN="$RUNNER_TEMP/ag-signing.keychain-db"
+            echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security create-keychain -p ag-ci "$KEYCHAIN"
+            security set-keychain-settings -lut 3600 "$KEYCHAIN"
+            security unlock-keychain -p ag-ci "$KEYCHAIN"
+            security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ag-ci "$KEYCHAIN"
+            codesign --force --options runtime --timestamp --keychain "$KEYCHAIN" --sign "$SIGN_IDENTITY" \
+              build/atomic-glance build/atomic-glance-cli
+          else
+            codesign --force --deep --sign - build/atomic-glance build/atomic-glance-cli
+          fi
+      - name: Notarize signed binaries (when Apple credentials are configured)
+        if: ${{ secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_PASSWORD != '' }}
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          ditto -c -k --sequesterRsrc build/atomic-glance build/atomic-glance-cli "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple build/atomic-glance build/atomic-glance-cli
+      - name: Package release
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          VERSION="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${VERSION#v}"
+          python3 scripts/package_release.py --build-dir build --version "$VERSION" \
+            --os macos --arch "${{ matrix.arch }}" --out-dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-${{ matrix.arch }}
+          path: dist/*
+
+  build-windows:
+    name: Windows x64
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-lua
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-freetype
+            mingw-w64-ucrt-x86_64-lcms2
+            mingw-w64-ucrt-x86_64-openssl
+      - name: Build optimized binaries
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON \
+            -DCMAKE_CXX_FLAGS="-O3"
+          cmake --build build -j
+          ctest --test-dir build --output-on-failure
+      - name: Authenticode sign (when certificate is configured)
+        if: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 != '' && secrets.WINDOWS_CERTIFICATE_PASSWORD != '' }}
+        shell: pwsh
+        env:
+          CERT_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'ag-code-sign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_BASE64))
+          $signtool = 'C:\Program Files (x86)\Windows Kits\10\bin\x64\signtool.exe'
+          foreach ($exe in @('build\atomic-glance.exe', 'build\atomic-glance-cli.exe')) {
+            & $signtool sign /f $pfx /p $env:CERT_PASSWORD /tr http://timestamp.digicert.com /fd SHA256 $exe
+          }
+      - name: Package release
+        shell: msys2 {0}
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          VERSION="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${VERSION#v}"
+          python3 scripts/package_release.py --build-dir build --version "$VERSION" \
+            --os windows --arch x64 --out-dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-x64
+          path: dist/*
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build-linux, build-macos, build-windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Merge checksums and verify archives
+        working-directory: artifacts
+        run: |
+          cat SHA256SUMS.txt | sort -u > SHA256SUMS.merged
+          mv SHA256SUMS.merged SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Create versioned release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: artifacts/*
+          body: |
+            ## Atomic Glance ${{ github.event.inputs.tag || github.ref_name }}
+
+            Native C++20 PDF reader with an independently engineered PDF engine.
+
+            ### One-line install
+            - **Windows (PowerShell):** `irm https://raw.githubusercontent.com/${{ github.repository }}/main/installers/install.ps1 | iex`
+            - **Linux / macOS:** `curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/installers/install.sh | sh`
+
+            Override the repository with `AG_REPO`, version with `AG_VERSION`, and install path with `AG_INSTALL_DIR`.
+            Uninstall with `AG_UNINSTALL=1` (Unix) or `$env:AG_UNINSTALL='1'` (Windows), or pass `--uninstall` to `install.sh`.
+
+            ### Verify downloads
+            Download `SHA256SUMS.txt` and run `sha256sum -c SHA256SUMS.txt` (or `Get-FileHash -Algorithm SHA256` on Windows).
+            Optional GPG detached signatures (`.asc`) are provided when a signing key is configured.
+
+            See `CHANGELOG.md` for release notes and `PDF_ENGINE_PERFORMANCE.md` for benchmarks.

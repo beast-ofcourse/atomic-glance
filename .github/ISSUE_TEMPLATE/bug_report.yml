@@ -1,0 +1,54 @@
+name: Bug report
+description: Report a crash, rendering difference, or incorrect PDF handling
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. For security vulnerabilities, use GitHub's private vulnerability reporting instead of a public issue (see SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Atomic Glance version
+      placeholder: "0.1.0 (commit or release tag)"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Linux, macOS, Windows, Other]
+    validations:
+      required: true
+  - type: input
+    id: arch
+    attributes:
+      label: Architecture
+      placeholder: "x86_64, arm64"
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Include steps to reproduce and expected behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output or logs
+      render: text
+  - type: textarea
+    id: pdf
+    attributes:
+      label: Minimal PDF / reproduction
+      description: Attach a small PDF if possible, or describe how to generate it. Ensure it contains no private data.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues before opening this report
+          required: true
+        - label: I removed sensitive data from the PDF and logs
+          required: true

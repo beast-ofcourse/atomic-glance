@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CMAKE_BUILD_TYPE: Release
+
+jobs:
+  linux:
+    name: Linux (GCC, GTK4)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config libgtk-4-dev liblua5.4-dev \
+            zlib1g-dev libfreetype-dev liblcms2-dev libssl-dev
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON -DAG_BUILD_BENCHMARKS=ON
+      - name: Build
+        run: cmake --build build -j
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Benchmark smoke test
+        run: ./build/engine-bench tests/fixtures/mixed.pdf --iterations 1
+
+  macos:
+    name: macOS (Clang, GTK4)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          brew update
+          brew install cmake ninja pkg-config gtk+4 lua@5.4 zlib freetype lcms2 openssl@3
+      - name: Configure
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix lua@5.4)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON
+      - name: Build
+        run: cmake --build build -j
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  windows:
+    name: Windows (MSYS2 UCRT64, GTK4)
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-gtk4
+            mingw-w64-ucrt-x86_64-lua
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-freetype
+            mingw-w64-ucrt-x86_64-lcms2
+            mingw-w64-ucrt-x86_64-openssl
+      - name: Configure, build and test
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON
+          cmake --build build -j
+          ctest --test-dir build --output-on-failure
+
+  sanitizers:
+    name: Linux (ASan + UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config liblua5.4-dev zlib1g-dev \
+            libfreetype-dev liblcms2-dev libssl-dev libasan8 libubsan1
+      - name: Configure and build
+        env:
+          CXXFLAGS: -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer
+          LDFLAGS: -fsanitize=address,undefined
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=OFF
+          cmake --build build -j
+      - name: Run sanitized tests
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ./build/atomic-glance-tests
+
+  installer-smoke:
+    name: Package + installer smoke test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build pkg-config libgtk-4-dev liblua5.4-dev \
+            zlib1g-dev libfreetype-dev liblcms2-dev libssl-dev python3
+      - name: Build release binaries
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON
+          cmake --build build -j
+          ctest --test-dir build --output-on-failure
+      - name: Package deterministically
+        env:
+          SOURCE_DATE_EPOCH: "1700000000"
+        run: python3 scripts/package_release.py --build-dir build --version 0.1.0 --os linux --arch x86_64 --out-dir dist
+      - name: Verify checksums
+        working-directory: dist
+        run: sha256sum -c SHA256SUMS.txt
+      - name: Run installer against local release server
+        run: |
+          python3 -m http.server 8123 --directory dist &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID' EXIT
+          sleep 1
+          AG_RELEASE_BASE_URL=http://127.0.0.1:8123 AG_VERSION=0.1.0 \
+            AG_INSTALL_DIR="$RUNNER_TEMP/ag-install/bin" sh installers/install.sh
+          "$RUNNER_TEMP/ag-install/bin/atomic-glance-cli" version
+          AG_INSTALL_DIR="$RUNNER_TEMP/ag-install/bin" sh installers/install.sh --uninstall
+          test ! -e "$RUNNER_TEMP/ag-install/bin/atomic-glance-cli"

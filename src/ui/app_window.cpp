@@ -54,7 +54,7 @@ AppWindow::AppWindow(GtkApplication* app) : app_(app) {
     }
 
     display_ = gdk_display_get_default();
-    css_provider_ = create_css_provider();
+    css_provider_ = create_css_provider(dark_);
     if (display_ != nullptr) {
         gtk_style_context_add_provider_for_display(display_, GTK_STYLE_PROVIDER(css_provider_),
                                                    GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
@@ -512,6 +512,9 @@ void AppWindow::apply_theme(bool dark, bool persist) {
     if (settings != nullptr) {
         g_object_set(settings, "gtk-application-prefer-dark-theme", dark ? TRUE : FALSE, nullptr);
     }
+    if (css_provider_ != nullptr) {
+        gtk_css_provider_load_from_string(css_provider_, css_for(dark).c_str());
+    }
     if (persist) {
         theme_pref_ = dark ? "dark" : "light";
         ag::save_setting("theme", theme_pref_);
@@ -609,7 +612,7 @@ void AppWindow::show_error(const std::string& message) {
 void AppWindow::show_about() {
     GtkAlertDialog* dialog = gtk_alert_dialog_new("%s %s", ag::kAppName, ag::kVersion);
     gtk_alert_dialog_set_detail(dialog,
-                                "A fast, keyboard-first PDF reader built with C++20, GTK 4, and MuPDF, "
+                                "A fast, keyboard-first PDF reader built with C++20, GTK 4, and a native PDF engine, "
                                 "with sandboxed Lua extensions.\n\n"
                                 "Ctrl+O Open · Ctrl+F Find · Ctrl+K Commands · F9 Sidebar · F11 Fullscreen");
     const char* buttons[] = {"Close", nullptr};

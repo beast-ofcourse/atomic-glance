@@ -1,13 +1,34 @@
 # Atomic Glance
 
-A fast, keyboard-first PDF reader built in modern C++20 with a clean GTK4 interface and a sandboxed Lua extension system.
+[![CI](https://github.com/beast-ofcourse/atomic-glance/actions/workflows/ci.yml/badge.svg)](https://github.com/beast-ofcourse/atomic-glance/actions/workflows/ci.yml)
+[![Release](https://github.com/beast-ofcourse/atomic-glance/actions/workflows/release.yml/badge.svg)](https://github.com/beast-ofcourse/atomic-glance/actions/workflows/release.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Atomic Glance is designed around one idea: a PDF viewer should feel instantaneous. Documents open in milliseconds, pages render asynchronously on a dedicated worker with a priority queue and bounded caches, and every visible interaction has a keyboard path. The C++ core is deliberately small; new features ship as Lua extensions that load, configure, and distribute without recompiling the application.
+A fast, keyboard-first PDF reader built in modern C++20 with a clean GTK4 interface, an independently engineered native PDF engine, and a sandboxed Lua extension system.
+
+Atomic Glance is designed around one idea: a PDF viewer should feel instantaneous. Documents open through memory-mapped lazy parsing, pages render asynchronously on a priority-ordered thread pool, and every visible interaction has a keyboard path. The entire PDF stack—parsing, xref, filters, fonts, colorspaces, rasterization, encryption, and rendering—is native `ag::pdf` code with no third-party PDF engine.
+
+## Install
+
+### Windows (PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/beast-ofcourse/atomic-glance/main/installers/install.ps1 | iex
+```
+
+### Linux / macOS
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/beast-ofcourse/atomic-glance/main/installers/install.sh | sh
+```
+
+The installers detect OS and architecture, download the matching release archive and `SHA256SUMS.txt`, verify the SHA-256 checksum, install the binaries and bundled extensions, and support clean uninstall. Set `AG_REPO=owner/repo` if the project is hosted under a different GitHub owner. See [`docs/INSTALLATION.md`](docs/INSTALLATION.md) for manual installs, GPG signature verification, environment variables, and uninstall commands.
 
 ## Features
 
-- **Fast loading and rendering** — MuPDF engine behind a small RAII wrapper, one background worker thread, priority-ordered render/text tasks, task deduplication, and LRU caches (192 MiB render, 32 MiB text).
-- **Smooth continuous scrolling** — virtualized page layout renders only visible pages and keeps a one-page overscan; scroll position is anchored to the PDF point under the viewport when zooming or resizing.
+- **Native PDF engine** — C++20 `ag::pdf` with memory-mapped lazy xref/object parsing, Flate/ASCII85/AHex/LZW/RunLength filters, native baseline JPEG (`DCTDecode`), FreeType glyph bitmap caching, ICC/Lab/Separation/DeviceN/Indexed color spaces, axial/radial shadings, tiling/shading patterns, soft masks, transparency groups, R2–R6 RC4/AES encryption, and annotation appearances.
+- **Fast loading and rendering** — priority-ordered parallel worker pool, task deduplication, cross-page font/image caches, recycled pixel buffers, and byte-bounded LRU caches (192 MiB render, 32 MiB text).
+- **Smooth continuous scrolling** — virtualized page layout renders only visible pages plus one-page overscan; scroll position is anchored to the PDF point under the viewport when zooming or resizing.
 - **Zoom** — fit width, fit page, actual size, incremental zoom, and cursor-anchored `Ctrl`+scroll.
 - **Text selection and copy** — click, drag, double-click word, triple-click line, `Ctrl+C`.
 - **Search** — incremental case-insensitive search across the document with next/previous navigation and hit highlights.
@@ -21,23 +42,42 @@ Atomic Glance is designed around one idea: a PDF viewer should feel instantaneou
 - **Lua extensions** — commands, keybindings, event hooks, status bar items, side panels, page overlays, notifications, configuration, and multi-file modules in a sandboxed runtime.
 - **Headless CLI** — the same core powers inspection, rendering, text extraction, search, benchmarking, and extension tooling.
 
-## Build
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [`docs/INSTALLATION.md`](docs/INSTALLATION.md) | One-line installers, checksum/GPG verification, uninstall, manual install |
+| [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | Platform dependencies, build options, tests, local packaging |
+| [`docs/RELEASING.md`](docs/RELEASING.md) | Release workflow, reproducible builds, signing secrets |
+| [`docs/architecture.md`](docs/architecture.md) | Application architecture and rendering pipeline |
+| [`PDF_ENGINE_ARCHITECTURE.md`](PDF_ENGINE_ARCHITECTURE.md) | Native engine modules, implementation status, security limits |
+| [`PDF_ENGINE_PERFORMANCE.md`](PDF_ENGINE_PERFORMANCE.md) | Benchmark methodology, measured comparisons, known gaps |
+| [`docs/extensions.md`](docs/extensions.md) | Complete Lua extension SDK reference |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CHANGELOG.md`](CHANGELOG.md), [`SECURITY.md`](SECURITY.md) | Contribution workflow, release history, vulnerability reporting |
+
+## Build from source
 
 ### Requirements
 
 - C++20 compiler (GCC 12+, Clang 15+, or MSVC 2022+)
-- CMake 3.22+
-- pkg-config
-- GTK4 (4.10 or newer; developed against 4.22)
-- Lua 5.4 (`lua` pkg-config module)
-- zlib
-- MuPDF 1.28 shared library (`libmupdf.so.28`); headers are vendored in `third_party/mupdf/include`
+- CMake 3.22+, Ninja (recommended), pkg-config
+- GTK4 (4.10 or newer), Lua 5.4, zlib, FreeType 2, lcms2, OpenSSL (`libcrypto`)
+
+On Ubuntu / Debian:
+
+```bash
+sudo apt-get install cmake ninja-build pkg-config libgtk-4-dev liblua5.4-dev \
+  zlib1g-dev libfreetype-dev liblcms2-dev libssl-dev
+```
 
 On Fedora:
 
 ```bash
-sudo dnf install gcc-c++ cmake pkgconf-pkg-config gtk4-devel lua-devel zlib-devel mupdf-devel
+sudo dnf install gcc-c++ cmake ninja-build pkgconf-pkg-config gtk4-devel lua-devel \
+  zlib-devel freetype-devel lcms2-devel openssl-devel
 ```
+
+On macOS (Homebrew) and Windows (MSYS2 UCRT64), see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
 ### Configure, build, test
 
@@ -54,8 +94,9 @@ Build options:
 | `AG_BUILD_UI` | `ON` | Build the GTK4 desktop application (`atomic-glance`) |
 | `AG_BUILD_CLI` | `ON` | Build the headless CLI (`atomic-glance-cli`) |
 | `AG_BUILD_TESTS` | `ON` | Build the core test suite (`atomic-glance-tests`) |
+| `AG_BUILD_BENCHMARKS` | `OFF` | Build the competitive benchmark harness (`engine-bench`) |
 
-The bundled extensions are copied next to both executables after each build. If MuPDF lives in a non-standard location, point CMake at it with `-DMUPDF_LIBRARY=/path/to/libmupdf.so.28` (or set `MUPDF_LIB_DIR`).
+Bundled extensions are copied next to both executables after each build.
 
 ### Run
 
@@ -64,7 +105,7 @@ The bundled extensions are copied next to both executables after each build. If 
 ./build/atomic-glance-cli --help
 ```
 
-Regenerate test fixtures with `python3 scripts/gen_fixtures.py` if needed; they are checked in under `tests/fixtures/`.
+Regenerate test fixtures with `python3 scripts/gen_fixtures.py`, `scripts/gen_feature_fixtures.py`, and `scripts/gen_jpeg_fixture.py`.
 
 ## Keyboard shortcuts
 
@@ -174,47 +215,56 @@ Example: `atomic-glance-cli run-command tests/fixtures/sample.pdf page-metrics.r
 
 ## Performance
 
-Measured with the headless CLI on the checked-in fixtures (single run, Release build, x86-64 Linux):
+Measured on x86-64 Linux with `engine-bench` (Release, scale 1.0, CPU ms) against MuPDF 1.28 on identical documents:
 
-| Fixture | Pages | Open | First page render | All pages render | All pages text | All pages search |
-| --- | --- | --- | --- | --- | --- | --- |
-| `sample.pdf` | 14 | 1.6 ms | 7.8 ms | 1.8 ms/page (76 ms) | 12.3 ms total | 12.5 ms total |
-| `large.pdf` | 150 | 1.8 ms | 9.4 ms | 5.9 ms/page (888 ms) | 265 ms total | 273 ms total |
+| Fixture | Pages | ag all-pages render | MuPDF all-pages render | ag text | MuPDF text |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `large.pdf` | 150 | **268.3 ms** | 316.8 ms | **63.1 ms** | 201.5 ms |
+| `sample.pdf` | 14 | 15.2 ms | **11.3 ms** | **1.5 ms** | 3.3 ms |
+| `mixed.pdf` | 3 | **1.3 ms** | 3.0 ms | **0.17 ms** | 0.21 ms |
+| `encrypted.pdf` | 3 | 0.54 ms | **0.40 ms** | **0.25 ms** | 0.26 ms |
+| `jpeg.pdf` | 2 | **0.09 ms** | 0.11 ms | **0.01 ms** | 0.05 ms |
 
 Reproduce with:
 
 ```bash
-./build/atomic-glance-cli benchmark tests/fixtures/sample.pdf --iterations 3
-./build/atomic-glance-cli benchmark tests/fixtures/large.pdf --iterations 1
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_BENCHMARKS=ON
+./build/engine-bench tests/fixtures/large.pdf --iterations 3
 ```
 
-In the UI, page textures are uploaded to the GPU via `GdkMemoryTexture` and painted by GTK's renderer. Only visible pages (plus one viewport of overscan) are requested, and uploaded textures are held in a 256 MiB LRU cache that is released when the document closes.
+In the UI, page textures are uploaded to the GPU via `GdkMemoryTexture` and painted by GTK's renderer. Only visible pages (plus one viewport of overscan) are requested, and uploaded textures are held in a 256 MiB LRU cache that is released when the document closes. Full methodology, parallel scaling, reference-image parity, and honest limitations are in [`PDF_ENGINE_PERFORMANCE.md`](PDF_ENGINE_PERFORMANCE.md).
 
 ## Project layout
 
 ```
-src/core/       Document engine, worker, caches, search, text, persistence, extensions, PNG writer
+src/pdf/        Native PDF engine: parser, xref, filters, JPEG, crypto, fonts, colorspaces, shading, rasterizer, renderer
+src/core/       Document API adapter, worker pool, caches, search, text, persistence, extensions, PNG writer
 src/ui/         GTK4 application: window, viewer, sidebar, palette, extension host, theme
 src/cli/        Headless CLI
 extensions/     Bundled Lua extensions
-tests/          Core test suite, sandbox test extension, fixtures
-docs/           Extension SDK reference and architecture notes
-third_party/    Vendored MuPDF headers (AGPL-3.0-or-later)
-scripts/        Fixture generator
+tests/          Core test suite, sandbox test extension, fixtures + reference renders
+benchmarks/     Competitive benchmark harness
+installers/     Checksum-verified Windows and Unix installers
+scripts/        Fixture generators and deterministic release packaging
+.github/        CI, release automation, issue/PR templates
+docs/           Installation, development, releasing, architecture, extension SDK
 ```
 
-See [`docs/architecture.md`](docs/architecture.md) for the module map, threading model, rendering pipeline, and design decisions.
+See [`PDF_ENGINE_ARCHITECTURE.md`](PDF_ENGINE_ARCHITECTURE.md) for the engine design and [`docs/architecture.md`](docs/architecture.md) for the application architecture.
 
 ## Testing
 
-`ctest` runs the core suite and a CLI smoke test. The core suite covers document loading (including encrypted and malformed files), text extraction and search, LRU caches, the asynchronous worker and cache eviction, persistence round-trips, PNG output, and the extension runtime (lifecycle, permissions, instruction and memory limits, sandbox escapes, nested command invocation, overlays, panels, status items, keybindings, events, config, and module loading).
+`ctest` runs the core suite and a CLI smoke test. The core suite covers document loading (including encrypted and malformed files), text extraction and search, 18 reference-image rendering comparisons, 120 deterministic fuzz mutations, LRU caches, the parallel worker and cache eviction, persistence round-trips, PNG output, and the extension runtime (lifecycle, permissions, instruction and memory limits, sandbox escapes, nested command invocation, overlays, panels, status items, keybindings, events, config, and module loading). GitHub Actions additionally builds on Linux/macOS/Windows and runs ASan+UBSan.
 
 ## Cross-platform notes
 
-- The core is portable C++20. Platform-specific code is limited to path discovery (`src/core/platform_paths.cpp`), which handles XDG on Linux, `Library/Application Support` on macOS, and `APPDATA`/`LOCALAPPDATA` on Windows.
-- The UI targets GTK4, which is available on Linux, macOS (Homebrew), and Windows (MSYS2). The CMake project links GTK4, Lua, zlib, and MuPDF through pkg-config/CMake and does not assume a Unix toolchain.
-- No POSIX-only APIs are used outside the platform path helper.
+- The core is portable C++20. Platform-specific code is limited to path discovery (`src/core/platform_paths.cpp`) and read-only memory mapping (POSIX `mmap` guarded by `#if !defined(_WIN32)`, with a buffered file fallback on Windows).
+- The UI targets GTK4, available on Linux, macOS (Homebrew), and Windows (MSYS2). CMake links GTK4, Lua, zlib, FreeType, lcms2, and OpenSSL through pkg-config/CMake and does not assume a Unix toolchain.
+
+## Contributing and security
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), and [`SECURITY.md`](SECURITY.md). Please report security vulnerabilities privately via GitHub Security Advisories.
 
 ## License
 
-Atomic Glance links against MuPDF, which is licensed under the GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later). The application as a whole is therefore distributed under AGPL-3.0-or-later. The MuPDF headers in `third_party/mupdf/include` retain their original license.
+Atomic Glance is distributed under the [MIT license](LICENSE). External dependencies are general-purpose primitives (zlib, FreeType, lcms2, OpenSSL, Lua, GTK4) with permissive licenses; no third-party PDF engine is bundled or linked.

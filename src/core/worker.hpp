@@ -55,14 +55,15 @@ struct RenderCacheKeyHash {
     }
 };
 
-// Single background worker for the active document. One thread keeps MuPDF
-// access simple and deterministic; priority ordering makes visible pages win
-// over thumbnails, text extraction, and full-document search.
+// Priority-ordered worker pool for the active document. Visible pages win
+// over thumbnails, text extraction, and full-document search; independent
+// tasks execute in parallel on the document's thread-safe engine.
 class DocumentWorker {
 public:
     using Callback = std::function<void(TaskResult)>;
 
-    explicit DocumentWorker(std::shared_ptr<Document> document, std::size_t cache_budget_bytes = 192ULL << 20);
+    explicit DocumentWorker(std::shared_ptr<Document> document, std::size_t cache_budget_bytes = 192ULL << 20,
+                            std::size_t thread_count = 0);
     ~DocumentWorker();
 
     DocumentWorker(const DocumentWorker&) = delete;
@@ -102,7 +103,8 @@ private:
     std::condition_variable cv_;
     std::deque<Task> queue_;
     Callback callback_;
-    std::thread thread_;
+    std::vector<std::thread> threads_;
+    std::size_t thread_count_ = 1;
     bool started_ = false;
     bool stopping_ = false;
     std::uint64_t next_id_ = 1;

@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "core/buffer_pool.hpp"
+
 namespace ag {
 
 struct PageSize {
@@ -65,7 +67,7 @@ struct RenderResult {
     int height = 0;
     double scale = 1.0;
     // Tightly packed RGBA8, top-left origin, row-major.
-    std::vector<std::uint8_t> rgba;
+    PixelBuffer rgba;
     std::string error;
 
     bool ok() const { return error.empty() && width > 0 && height > 0; }

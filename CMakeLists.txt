@@ -10,17 +10,15 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(AG_BUILD_UI "Build the GTK4 desktop application" ON)
 option(AG_BUILD_CLI "Build the headless CLI" ON)
 option(AG_BUILD_TESTS "Build the test suite" ON)
+option(AG_BUILD_BENCHMARKS "Build the competitive benchmark harness" OFF)
 
 find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
 find_package(ZLIB REQUIRED)
 pkg_check_modules(LUA REQUIRED IMPORTED_TARGET lua>=5.4)
-
-find_file(MUPDF_LIBRARY
-    NAMES libmupdf.so.28 libmupdf.so.28.2 libmupdf.so libmupdf.dylib mupdf.dll
-    HINTS ENV MUPDF_LIB_DIR /usr/lib /usr/lib64 /usr/local/lib /usr/local/lib64 /lib64 /opt/homebrew/lib
-    REQUIRED
-)
+pkg_check_modules(FREETYPE REQUIRED IMPORTED_TARGET freetype2)
+pkg_check_modules(LCMS2 REQUIRED IMPORTED_TARGET lcms2)
+pkg_check_modules(OPENSSL REQUIRED IMPORTED_TARGET libcrypto)
 
 function(ag_set_warnings target)
     target_compile_options(${target} PRIVATE
@@ -28,6 +26,33 @@ function(ag_set_warnings target)
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic>
     )
 endfunction()
+
+add_library(ag_pdf STATIC
+    src/pdf/colorspace.cpp
+    src/pdf/content_lexer.cpp
+    src/pdf/crypto.cpp
+    src/pdf/engine.cpp
+    src/pdf/file.cpp
+    src/pdf/filters.cpp
+    src/pdf/font.cpp
+    src/pdf/image.cpp
+    src/pdf/jpeg.cpp
+    src/pdf/lexer.cpp
+    src/pdf/object.cpp
+    src/pdf/raster.cpp
+    src/pdf/render.cpp
+    src/pdf/shading.cpp
+)
+target_include_directories(ag_pdf PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(ag_pdf
+    PUBLIC
+        ZLIB::ZLIB
+        PkgConfig::FREETYPE
+        PkgConfig::LCMS2
+        PkgConfig::OPENSSL
+        Threads::Threads
+)
+ag_set_warnings(ag_pdf)
 
 add_library(ag_core STATIC
     src/core/document.cpp
@@ -39,14 +64,10 @@ add_library(ag_core STATIC
     src/core/text_util.cpp
     src/core/worker.cpp
 )
-target_include_directories(ag_core
-    PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}/src
-        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/mupdf/include
-)
+target_include_directories(ag_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(ag_core
     PUBLIC
-        ${MUPDF_LIBRARY}
+        ag_pdf
         PkgConfig::LUA
         Threads::Threads
         ZLIB::ZLIB
@@ -98,6 +119,19 @@ if(AG_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/core_tests.cpp")
     endif()
 endif()
 
+if(AG_BUILD_BENCHMARKS)
+    find_path(MUPDF_INCLUDE_DIR mupdf/fitz.h)
+    find_library(MUPDF_LIBRARY mupdf)
+    add_executable(engine-bench benchmarks/engine_bench.cpp)
+    target_link_libraries(engine-bench PRIVATE ag_core)
+    ag_set_warnings(engine-bench)
+    if(MUPDF_INCLUDE_DIR AND MUPDF_LIBRARY)
+        target_compile_definitions(engine-bench PRIVATE AG_HAVE_MUPDF)
+        target_include_directories(engine-bench PRIVATE ${MUPDF_INCLUDE_DIR})
+        target_link_libraries(engine-bench PRIVATE ${MUPDF_LIBRARY})
+    endif()
+endif()
+
 install(TARGETS ag_core ARCHIVE DESTINATION lib)
 if(AG_BUILD_CLI)
     install(TARGETS atomic-glance-cli RUNTIME DESTINATION bin)
@@ -106,4 +140,6 @@ if(TARGET atomic-glance)
     install(TARGETS atomic-glance RUNTIME DESTINATION bin BUNDLE DESTINATION .)
 endif()
 install(DIRECTORY extensions/ DESTINATION share/atomic-glance/extensions)
-install(FILES README.md docs/extensions.md docs/architecture.md DESTINATION share/doc/atomic-glance)
+install(FILES README.md LICENSE CHANGELOG.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md
+        PDF_ENGINE_ARCHITECTURE.md PDF_ENGINE_PERFORMANCE.md docs/extensions.md docs/architecture.md
+        DESTINATION share/doc/atomic-glance)

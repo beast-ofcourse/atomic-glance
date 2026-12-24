@@ -46,6 +46,10 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON \
             -DCMAKE_CXX_FLAGS="-O2 -ffp-contract=off -ffile-prefix-map=$PWD=."
           cmake --build build -j
+          if readelf -d build/atomic-glance-cli | grep -q 'Shared library: \[liblua'; then
+            echo "Linux release binary must not depend on shared Lua" >&2
+            exit 1
+          fi
           ctest --test-dir build --output-on-failure
       - name: Package release
         run: |

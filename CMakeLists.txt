@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(atomic-glance VERSION 0.1.0 LANGUAGES CXX)
+project(atomic-glance VERSION 0.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,6 +11,7 @@ option(AG_BUILD_UI "Build the GTK4 desktop application" ON)
 option(AG_BUILD_CLI "Build the headless CLI" ON)
 option(AG_BUILD_TESTS "Build the test suite" ON)
 option(AG_BUILD_BENCHMARKS "Build the competitive benchmark harness" OFF)
+option(AG_STATIC_LUA "Link Lua statically when the static archive is available (Linux)" ON)
 
 find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
@@ -19,6 +20,19 @@ pkg_check_modules(LUA REQUIRED IMPORTED_TARGET lua>=5.4)
 pkg_check_modules(FREETYPE REQUIRED IMPORTED_TARGET freetype2)
 pkg_check_modules(LCMS2 REQUIRED IMPORTED_TARGET lcms2)
 pkg_check_modules(OPENSSL REQUIRED IMPORTED_TARGET libcrypto)
+
+set(AG_LUA_LINK_LIBS "")
+if(AG_STATIC_LUA AND UNIX AND NOT APPLE)
+    find_file(AG_LUA_STATIC_LIBRARY
+        NAMES liblua5.4.a liblua-5.4.a
+        HINTS ${LUA_LIBRARY_DIRS}
+        NO_DEFAULT_PATH
+    )
+    if(AG_LUA_STATIC_LIBRARY)
+        message(STATUS "Linking Lua statically: ${AG_LUA_STATIC_LIBRARY}")
+        set(AG_LUA_LINK_LIBS ${AG_LUA_STATIC_LIBRARY} ${CMAKE_DL_LIBS} m)
+    endif()
+endif()
 
 function(ag_set_warnings target)
     target_compile_options(${target} PRIVATE
@@ -65,13 +79,24 @@ add_library(ag_core STATIC
     src/core/worker.cpp
 )
 target_include_directories(ag_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(ag_core
-    PUBLIC
-        ag_pdf
-        PkgConfig::LUA
-        Threads::Threads
-        ZLIB::ZLIB
-)
+target_include_directories(ag_core PRIVATE ${LUA_INCLUDE_DIRS})
+if(AG_LUA_LINK_LIBS)
+    target_link_libraries(ag_core
+        PUBLIC
+            ag_pdf
+            ${AG_LUA_LINK_LIBS}
+            Threads::Threads
+            ZLIB::ZLIB
+    )
+else()
+    target_link_libraries(ag_core
+        PUBLIC
+            ag_pdf
+            PkgConfig::LUA
+            Threads::Threads
+            ZLIB::ZLIB
+    )
+endif()
 ag_set_warnings(ag_core)
 
 if(AG_BUILD_CLI)

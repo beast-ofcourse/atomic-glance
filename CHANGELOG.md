@@ -4,6 +4,12 @@ All notable changes to Atomic Glance are documented in this file. The format is 
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-24
+
+### Fixed
+
+- Linux release binaries now link Lua statically when the static archive is available, removing the runtime `liblua5.4.so.0` dependency that caused the one-line installer to fail on distributions with a differently named Lua shared library.
+
 ## [0.1.0] - 2026-12-24
 
 ### Added
@@ -29,5 +35,6 @@ All notable changes to Atomic Glance are documented in this file. The format is 
 - JPXDecode, CCITTFaxDecode, JBIG2Decode, progressive JPEG, mesh shadings, Type 3 glyph procedures, AcroForm/JavaScript/XFA are not implemented.
 - No GPU rasterization path; rendering is CPU-based.
 
-[Unreleased]: https://github.com/beast-ofcourse/atomic-glance/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/beast-ofcourse/atomic-glance/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/beast-ofcourse/atomic-glance/releases/tag/v0.1.1
 [0.1.0]: https://github.com/beast-ofcourse/atomic-glance/releases/tag/v0.1.0

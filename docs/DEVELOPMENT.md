@@ -27,6 +27,7 @@ Options:
 | `AG_BUILD_CLI` | `ON` | Build the headless CLI |
 | `AG_BUILD_TESTS` | `ON` | Build `atomic-glance-tests` |
 | `AG_BUILD_BENCHMARKS` | `OFF` | Build `engine-bench` (optionally with system MuPDF for comparison) |
+| `AG_STATIC_LUA` | `ON` | Link Lua statically when `liblua5.4.a` is available (Linux release binaries) |
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_BENCHMARKS=ON

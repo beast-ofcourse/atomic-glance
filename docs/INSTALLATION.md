@@ -44,8 +44,8 @@ $env:AG_REPO='myorg/atomic-glance'; irm https://raw.githubusercontent.com/myorg/
 
 The prebuilt installers are lightweight; they do not bundle the desktop stack on Linux or macOS:
 
-- **Linux (Debian/Ubuntu):** `libgtk-4-1 liblua5.4-0 libfreetype6 liblcms2-2 libssl3 zlib1g` (install `libgtk-4-1` only for the GUI).
-- **Linux (Fedora):** `gtk4 lua-libs freetype lcms2 openssl-libs zlib`.
+- **Linux (Debian/Ubuntu):** `libgtk-4-1 libfreetype6 liblcms2-2 libssl3 zlib1g` — Lua is linked statically into the release binaries, and `libgtk-4-1` is only required for the GUI.
+- **Linux (Fedora):** `gtk4 freetype lcms2 openssl-libs zlib` — Lua is linked statically into the release binaries.
 - **macOS (Homebrew, Apple Silicon):** `brew install gtk4 lua freetype lcms2 openssl@3 zlib` (GTK4 also installs its own runtime dependencies). Prebuilt macOS releases are `arm64` only; Intel macOS must build from source ([`DEVELOPMENT.md`](DEVELOPMENT.md)).
 - **Windows:** the `.zip` bundles all required DLLs and GTK schema/icon data; no extra packages are needed on Windows 10/11.
 

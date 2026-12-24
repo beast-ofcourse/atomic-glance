@@ -43,7 +43,7 @@ A small, native C++20 reader built on MuPDF with a single background worker, bou
 
 ## Brand Commitments
 
-- Name: **Atomic Glance**; version string `Atomic Glance 0.1.0` (from CMake project version metadata).
+- Name: **Atomic Glance**; version string `Atomic Glance 0.1.1` (from CMake project version metadata).
 - Tagline in the welcome view: "Fast, keyboard-first PDF reading with Lua extensions".
 - Bundled example extensions (`hello`, `page-metrics`, `reading-mode`) keep their names and behaviour.
 - No logo asset, icon set, or colour commitment exists beyond what the redesign establishes.

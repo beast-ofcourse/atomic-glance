@@ -1,4 +1,10 @@
-# Atomic Glance
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="assets/banner.svg">
+  <img src="assets/banner.svg" alt="Atomic Glance: fast, keyboard-first PDF reading with Lua extensions" width="100%">
+</picture>
+
+# <img src="assets/mark-small.svg" width="36" height="36" alt=""> Atomic Glance
 
 [![CI](https://github.com/beast-ofcourse/atomic-glance/actions/workflows/ci.yml/badge.svg)](https://github.com/beast-ofcourse/atomic-glance/actions/workflows/ci.yml)
 [![Release](https://github.com/beast-ofcourse/atomic-glance/actions/workflows/release.yml/badge.svg)](https://github.com/beast-ofcourse/atomic-glance/actions/workflows/release.yml)
@@ -22,7 +28,7 @@ irm https://raw.githubusercontent.com/beast-ofcourse/atomic-glance/main/installe
 curl -fsSL https://raw.githubusercontent.com/beast-ofcourse/atomic-glance/main/installers/install.sh | sh
 ```
 
-The installers detect OS and architecture, download the matching release archive and `SHA256SUMS.txt`, verify the SHA-256 checksum, install the binaries and bundled extensions, and support clean uninstall. Windows archives bundle the required DLLs and GTK runtime data; prebuilt Linux and macOS binaries use your system GTK4, Lua, FreeType, lcms2, and OpenSSL packages (see [`docs/INSTALLATION.md`](docs/INSTALLATION.md)). Prebuilt macOS binaries are Apple Silicon (`arm64`); Intel macOS builds from source. Set `AG_REPO=owner/repo` if the project is hosted under a different GitHub owner. See [`docs/INSTALLATION.md`](docs/INSTALLATION.md) for manual installs, GPG signature verification, environment variables, and uninstall commands.
+The installers detect OS and architecture, download the matching release archive and `SHA256SUMS.txt`, verify the SHA-256 checksum, install the binaries and bundled extensions, and support clean uninstall. Windows archives bundle the required DLLs and GTK runtime data; Linux release binaries link Lua statically and use your system GTK4, FreeType, lcms2, OpenSSL, and zlib packages; prebuilt macOS binaries use your system GTK4, Lua, FreeType, lcms2, OpenSSL, and zlib packages (see [`docs/INSTALLATION.md`](docs/INSTALLATION.md)). Prebuilt macOS binaries are Apple Silicon (`arm64`); Intel macOS builds from source. Set `AG_REPO=owner/repo` if the project is hosted under a different GitHub owner. See [`docs/INSTALLATION.md`](docs/INSTALLATION.md) for manual installs, GPG signature verification, environment variables, and uninstall commands.
 
 ## Features
 
@@ -237,6 +243,7 @@ In the UI, page textures are uploaded to the GPU via `GdkMemoryTexture` and pain
 ## Project layout
 
 ```
+assets/      Logo, mark, and README banner SVGs
 src/pdf/        Native PDF engine: parser, xref, filters, JPEG, crypto, fonts, colorspaces, shading, rasterizer, renderer
 src/core/       Document API adapter, worker pool, caches, search, text, persistence, extensions, PNG writer
 src/ui/         GTK4 application: window, viewer, sidebar, palette, extension host, theme

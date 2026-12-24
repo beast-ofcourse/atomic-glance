@@ -27,7 +27,12 @@ jobs:
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON -DAG_BUILD_BENCHMARKS=ON
       - name: Build
-        run: cmake --build build -j
+        run: |
+          cmake --build build -j
+          if readelf -d build/atomic-glance-cli | grep -q 'Shared library: \[liblua'; then
+            echo "Linux release binary must not depend on shared Lua" >&2
+            exit 1
+          fi
       - name: Test
         run: ctest --test-dir build --output-on-failure
       - name: Benchmark smoke test
@@ -146,6 +151,10 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON
           cmake --build build -j
+          if readelf -d build/atomic-glance-cli | grep -q 'Shared library: \[liblua'; then
+            echo "Linux release binary must not depend on shared Lua" >&2
+            exit 1
+          fi
           ctest --test-dir build --output-on-failure
       - name: Package deterministically
         env:

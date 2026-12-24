@@ -44,7 +44,7 @@ jobs:
         run: |
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON \
-            -DCMAKE_CXX_FLAGS="-O3 -ffile-prefix-map=$PWD=."
+            -DCMAKE_CXX_FLAGS="-O2 -ffp-contract=off -ffile-prefix-map=$PWD=."
           cmake --build build -j
           ctest --test-dir build --output-on-failure
       - name: Package release
@@ -98,7 +98,7 @@ jobs:
           export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix lua)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON \
-            -DCMAKE_CXX_FLAGS="-O3 -ffile-prefix-map=$PWD=."
+            -DCMAKE_CXX_FLAGS="-O2 -ffp-contract=off -ffile-prefix-map=$PWD=."
           cmake --build build -j
           ctest --test-dir build --output-on-failure
       - name: Sign binaries (Developer ID or ad-hoc)
@@ -168,11 +168,13 @@ jobs:
             mingw-w64-ucrt-x86_64-freetype
             mingw-w64-ucrt-x86_64-lcms2
             mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-python
+            git
       - name: Build optimized binaries
         shell: msys2 {0}
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON \
-            -DCMAKE_CXX_FLAGS="-O3"
+            -DCMAKE_CXX_FLAGS="-O2 -ffp-contract=off"
           cmake --build build -j
           ctest --test-dir build --output-on-failure
       - name: Authenticode sign (when certificate is configured)

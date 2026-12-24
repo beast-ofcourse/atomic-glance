@@ -243,7 +243,7 @@ In the UI, page textures are uploaded to the GPU via `GdkMemoryTexture` and pain
 ## Project layout
 
 ```
-assets/      Logo, mark, and README banner SVGs
+assets/         Logo, mark, and README banner SVGs
 src/pdf/        Native PDF engine: parser, xref, filters, JPEG, crypto, fonts, colorspaces, shading, rasterizer, renderer
 src/core/       Document API adapter, worker pool, caches, search, text, persistence, extensions, PNG writer
 src/ui/         GTK4 application: window, viewer, sidebar, palette, extension host, theme

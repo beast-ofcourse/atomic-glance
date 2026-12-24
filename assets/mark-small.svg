@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">Atomic Glance</title>
+  <desc id="desc">A circular vermilion stamp enclosing an index card with a nucleus dot.</desc>
+  <g id="seal">
+    <circle id="seal-face" cx="256" cy="256" r="234" fill="#f8f9f4" stroke="#b8431f" stroke-width="18"/>
+    <circle id="seal-ring" cx="256" cy="256" r="164" fill="none" stroke="#b8431f" stroke-width="8"/>
+    <g id="seal-card">
+      <path d="M 168 162 H 268 Q 284 162 284 178 V 200 H 344 Q 360 200 360 216 V 350 Q 360 366 344 366 H 168 Q 152 366 152 350 V 178 Q 152 162 168 162 Z" fill="#f8f9f4" stroke="#b8431f" stroke-width="16" stroke-linejoin="round"/>
+      <circle cx="256" cy="283" r="36" fill="#b8431f"/>
+    </g>
+  </g>
+</svg>

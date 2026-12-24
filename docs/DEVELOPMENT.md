@@ -6,7 +6,7 @@
 | --- | --- |
 | Linux (Debian/Ubuntu) | `cmake ninja-build pkg-config libgtk-4-dev liblua5.4-dev zlib1g-dev libfreetype-dev liblcms2-dev libssl-dev` |
 | Linux (Fedora) | `cmake ninja-build pkgconf-pkg-config gtk4-devel lua-devel zlib-devel freetype-devel lcms2-devel openssl-devel` |
-| macOS (Homebrew) | `cmake ninja pkg-config gtk+4 lua@5.4 zlib freetype lcms2 openssl@3` (set `PKG_CONFIG_PATH` for `openssl@3` and `lua@5.4`) |
+| macOS (Homebrew) | `cmake ninja pkg-config gtk4 lua zlib freetype lcms2 openssl@3` (set `PKG_CONFIG_PATH` for `openssl@3` and `lua`) |
 | Windows (MSYS2 UCRT64) | `mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,gtk4,lua,zlib,freetype,lcms2,openssl}` |
 
 C++20 compiler required (GCC 12+, Clang 15+, MSVC 2022+).

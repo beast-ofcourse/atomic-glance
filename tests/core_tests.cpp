@@ -840,18 +840,25 @@ int main() {
     set_env("XDG_DATA_HOME", g_temp + "/data");
 #endif
 
-    test_text_util();
-    test_target_size();
-    test_document_sample();
-    test_document_encrypted_and_broken();
-    test_document_mixed_sizes();
-    test_lru_cache();
-    test_worker();
-    test_persistence();
-    test_extensions();
-    test_extension_manifest_errors();
-    test_reference_renders();
-    test_malformed_pdfs();
+    const bool verbose = std::getenv("AG_TEST_VERBOSE") != nullptr;
+#define RUN_TEST(fn)                                              \
+    do {                                                          \
+        if (verbose) std::cerr << "[test] " #fn "\n";              \
+        fn();                                                     \
+    } while (0)
+    RUN_TEST(test_text_util);
+    RUN_TEST(test_target_size);
+    RUN_TEST(test_document_sample);
+    RUN_TEST(test_document_encrypted_and_broken);
+    RUN_TEST(test_document_mixed_sizes);
+    RUN_TEST(test_lru_cache);
+    RUN_TEST(test_worker);
+    RUN_TEST(test_persistence);
+    RUN_TEST(test_extensions);
+    RUN_TEST(test_extension_manifest_errors);
+    RUN_TEST(test_reference_renders);
+    RUN_TEST(test_malformed_pdfs);
+#undef RUN_TEST
 
     if (g_failures == 0) {
         std::cout << "All core tests passed.\n";

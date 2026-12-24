@@ -908,7 +908,7 @@ int api_require(lua_State* L) {
     const fs::path canon_base = fs::weakly_canonical(base, ec);
     const fs::path canon_file = fs::weakly_canonical(candidate, ec);
     const fs::path rel = canon_file.lexically_relative(canon_base);
-    if (rel.empty() || rel.native().rfind("..", 0) == 0) {
+    if (rel.empty() || rel.generic_string().rfind("..", 0) == 0) {
         return luaL_error(L, "require: module escapes the extension directory");
     }
 
@@ -1049,7 +1049,11 @@ void strip_globals(lua_State* L) {
 
 bool create_state(Extension& ext, std::string& error) {
     ext.alloc = AllocState{};
+#if LUA_VERSION_NUM >= 505
+    ext.state = lua_newstate(lua_allocator, &ext.alloc, 0);
+#else
     ext.state = lua_newstate(lua_allocator, &ext.alloc);
+#endif
     if (ext.state == nullptr) {
         error = "failed to create Lua state (memory limit)";
         return false;

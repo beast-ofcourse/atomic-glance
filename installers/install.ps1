@@ -35,7 +35,11 @@ if ($Uninstall -or $env:AG_UNINSTALL -eq '1') {
     Get-Content -LiteralPath $manifestPath | Where-Object { $_ } | ForEach-Object {
         if (Test-Path -LiteralPath $_ -PathType Leaf) { Remove-Item -LiteralPath $_ -Force }
     }
-    foreach ($root in @($InstallDir, (Split-Path $manifestPath -Parent))) {
+    $dataRoot = $null
+    if ($manifestPath -eq $AppDataManifest) { $dataRoot = Split-Path $manifestPath -Parent }
+    $cleanupRoots = @($InstallDir)
+    if ($dataRoot) { $cleanupRoots += $dataRoot }
+    foreach ($root in $cleanupRoots) {
         if (-not (Test-Path -LiteralPath $root)) { continue }
         Get-ChildItem -LiteralPath $root -Directory -Recurse -Force -ErrorAction SilentlyContinue |
             Sort-Object { $_.FullName.Length } -Descending |
@@ -50,8 +54,7 @@ if ($Uninstall -or $env:AG_UNINSTALL -eq '1') {
     if ($installRemains -and -not (Get-ChildItem -LiteralPath $InstallDir -Force -ErrorAction SilentlyContinue)) {
         Remove-Item -LiteralPath $InstallDir -Force -ErrorAction SilentlyContinue
     }
-    $dataRoot = Split-Path $manifestPath -Parent
-    if ((Test-Path -LiteralPath $dataRoot) -and -not (Get-ChildItem -LiteralPath $dataRoot -Force -ErrorAction SilentlyContinue)) {
+    if ($dataRoot -and (Test-Path -LiteralPath $dataRoot) -and -not (Get-ChildItem -LiteralPath $dataRoot -Force -ErrorAction SilentlyContinue)) {
         Remove-Item -LiteralPath $dataRoot -Force -ErrorAction SilentlyContinue
         $shareRoot = Split-Path $dataRoot -Parent
         if ((Test-Path -LiteralPath $shareRoot) -and -not (Get-ChildItem -LiteralPath $shareRoot -Force -ErrorAction SilentlyContinue)) {

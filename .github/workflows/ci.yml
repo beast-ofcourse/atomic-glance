@@ -41,6 +41,7 @@ jobs:
       - name: Install dependencies
         run: |
           brew install cmake ninja pkg-config gtk4 lua zlib freetype lcms2 openssl@3
+          brew install --cask font-liberation
       - name: Configure
         run: |
           export PKG_CONFIG_PATH="$(brew --prefix openssl@3)/lib/pkgconfig:$(brew --prefix lua)/lib/pkgconfig:${PKG_CONFIG_PATH:-}"

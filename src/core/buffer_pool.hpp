@@ -14,6 +14,12 @@ public:
     static constexpr std::size_t kMaxBytes = 256ULL << 20;
     static constexpr std::size_t kMaxBuffers = 128;
 
+    ~PixelBufferPool() {
+        for (auto& [bytes, pointers] : free_) {
+            for (void* p : pointers) ::operator delete(p);
+        }
+    }
+
     static PixelBufferPool& instance() {
         static PixelBufferPool pool;
         return pool;

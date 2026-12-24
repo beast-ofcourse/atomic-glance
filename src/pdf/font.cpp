@@ -39,6 +39,9 @@ std::vector<std::string> base_font_candidates(const std::string& base_font, int 
     const char* family = mono ? "LiberationMono" : (serif ? "LiberationSerif" : "LiberationSans");
     std::string suffix = bold && italic ? "-BoldItalic.ttf" : bold ? "-Bold.ttf" : italic ? "-Italic.ttf" : "-Regular.ttf";
     std::vector<std::string> candidates;
+    if (const char* home = std::getenv("HOME"); home != nullptr) {
+        candidates.emplace_back(std::string(home) + "/Library/Fonts/" + family + suffix);
+    }
     for (const char* dir : {"/usr/share/fonts/liberation-sans-fonts/", "/usr/share/fonts/liberation-serif-fonts/",
                             "/usr/share/fonts/liberation-mono-fonts/", "/usr/share/fonts/truetype/liberation2/",
                             "/usr/share/fonts/truetype/liberation/", "/usr/local/share/fonts/"}) {

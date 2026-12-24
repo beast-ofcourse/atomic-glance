@@ -19,6 +19,9 @@ jobs:
   build-linux:
     name: Linux ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
+    env:
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
     strategy:
       fail-fast: false
       matrix:
@@ -37,8 +40,6 @@ jobs:
           sudo apt-get install -y cmake ninja-build pkg-config libgtk-4-dev liblua5.4-dev \
             zlib1g-dev libfreetype-dev liblcms2-dev libssl-dev gnupg
       - name: Build optimized binaries
-        env:
-          SOURCE_DATE_EPOCH: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON \
@@ -53,7 +54,7 @@ jobs:
           python3 scripts/package_release.py --build-dir build --version "$VERSION" \
             --os linux --arch "${{ matrix.arch }}" --out-dir dist
       - name: GPG sign archive (when key is configured)
-        if: ${{ secrets.GPG_PRIVATE_KEY != '' && secrets.GPG_PASSPHRASE != '' }}
+        if: ${{ env.GPG_PRIVATE_KEY != '' && env.GPG_PASSPHRASE != '' }}
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
@@ -71,6 +72,10 @@ jobs:
   build-macos:
     name: macOS ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
+    env:
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
     strategy:
       fail-fast: false
       matrix:
@@ -115,7 +120,7 @@ jobs:
             codesign --force --deep --sign - build/atomic-glance build/atomic-glance-cli
           fi
       - name: Notarize signed binaries (when Apple credentials are configured)
-        if: ${{ secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_PASSWORD != '' }}
+        if: ${{ env.APPLE_ID != '' && env.APPLE_TEAM_ID != '' && env.APPLE_APP_PASSWORD != '' }}
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -140,6 +145,9 @@ jobs:
   build-windows:
     name: Windows x64
     runs-on: windows-2022
+    env:
+      WINDOWS_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}
+      WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -167,7 +175,7 @@ jobs:
           cmake --build build -j
           ctest --test-dir build --output-on-failure
       - name: Authenticode sign (when certificate is configured)
-        if: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 != '' && secrets.WINDOWS_CERTIFICATE_PASSWORD != '' }}
+        if: ${{ env.WINDOWS_CERTIFICATE_BASE64 != '' && env.WINDOWS_CERTIFICATE_PASSWORD != '' }}
         shell: pwsh
         env:
           CERT_BASE64: ${{ secrets.WINDOWS_CERTIFICATE_BASE64 }}

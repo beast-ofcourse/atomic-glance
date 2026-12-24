@@ -79,6 +79,9 @@ detect_platform() {
         arm64|aarch64) ARCH=arm64 ;;
         *) fail "unsupported CPU architecture: $arch" ;;
     esac
+    if [ "$PLATFORM" = "macos" ] && [ "$ARCH" = "x86_64" ]; then
+        fail "prebuilt macOS binaries are Apple Silicon (arm64) only; build from source on Intel macOS (see docs/DEVELOPMENT.md)"
+    fi
 }
 
 checksum() {

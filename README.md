@@ -22,7 +22,7 @@ irm https://raw.githubusercontent.com/beast-ofcourse/atomic-glance/main/installe
 curl -fsSL https://raw.githubusercontent.com/beast-ofcourse/atomic-glance/main/installers/install.sh | sh
 ```
 
-The installers detect OS and architecture, download the matching release archive and `SHA256SUMS.txt`, verify the SHA-256 checksum, install the binaries and bundled extensions, and support clean uninstall. Windows archives bundle the required DLLs and GTK runtime data; prebuilt Linux and macOS binaries use your system GTK4, Lua, FreeType, lcms2, and OpenSSL packages (see [`docs/INSTALLATION.md`](docs/INSTALLATION.md)). Set `AG_REPO=owner/repo` if the project is hosted under a different GitHub owner. See [`docs/INSTALLATION.md`](docs/INSTALLATION.md) for manual installs, GPG signature verification, environment variables, and uninstall commands.
+The installers detect OS and architecture, download the matching release archive and `SHA256SUMS.txt`, verify the SHA-256 checksum, install the binaries and bundled extensions, and support clean uninstall. Windows archives bundle the required DLLs and GTK runtime data; prebuilt Linux and macOS binaries use your system GTK4, Lua, FreeType, lcms2, and OpenSSL packages (see [`docs/INSTALLATION.md`](docs/INSTALLATION.md)). Prebuilt macOS binaries are Apple Silicon (`arm64`); Intel macOS builds from source. Set `AG_REPO=owner/repo` if the project is hosted under a different GitHub owner. See [`docs/INSTALLATION.md`](docs/INSTALLATION.md) for manual installs, GPG signature verification, environment variables, and uninstall commands.
 
 ## Features
 

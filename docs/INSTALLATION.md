@@ -46,7 +46,7 @@ The prebuilt installers are lightweight; they do not bundle the desktop stack on
 
 - **Linux (Debian/Ubuntu):** `libgtk-4-1 liblua5.4-0 libfreetype6 liblcms2-2 libssl3 zlib1g` (install `libgtk-4-1` only for the GUI).
 - **Linux (Fedora):** `gtk4 lua-libs freetype lcms2 openssl-libs zlib`.
-- **macOS (Homebrew):** `brew install gtk4 lua freetype lcms2 openssl@3 zlib` (GTK4 also installs its own runtime dependencies).
+- **macOS (Homebrew, Apple Silicon):** `brew install gtk4 lua freetype lcms2 openssl@3 zlib` (GTK4 also installs its own runtime dependencies). Prebuilt macOS releases are `arm64` only; Intel macOS must build from source ([`DEVELOPMENT.md`](DEVELOPMENT.md)).
 - **Windows:** the `.zip` bundles all required DLLs and GTK schema/icon data; no extra packages are needed on Windows 10/11.
 
 The Unix installer runs a startup check on the staged binary before copying anything and reports missing shared libraries (via `ldd`) with an actionable error. If a dependency is missing, install it and re-run the one-line command.

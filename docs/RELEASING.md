@@ -15,7 +15,7 @@ Releases are automated by `.github/workflows/release.yml`.
 
 ## What the release workflow does
 
-- Builds optimized Release binaries on `ubuntu-24.04` (x86_64), `ubuntu-24.04-arm` (arm64), `macos-15-intel` (x86_64), `macos-15` (arm64), and `windows-2022` (MSYS2 UCRT64, x64).
+- Builds optimized Release binaries on `ubuntu-24.04` (x86_64), `ubuntu-24.04-arm` (arm64), `macos-15` (arm64), and `windows-2022` (MSYS2 UCRT64, x64). Homebrew no longer ships Intel macOS bottles for GTK4, so the prebuilt macOS release is Apple Silicon only; Intel macOS builds from source.
 - Uses `SOURCE_DATE_EPOCH` and `-ffile-prefix-map` plus deterministic packaging for reproducible archives.
 - Runs `ctest` on every platform.
 - Signs where credentials are configured:

@@ -16,6 +16,7 @@ info() { printf 'atomic-glance: %s\n' "$1"; }
 AG_REPO=${AG_REPO:-beast-ofcourse/atomic-glance}
 AG_VERSION=${AG_VERSION:-}
 AG_INSTALL_DIR=${AG_INSTALL_DIR:-"$HOME/.local/bin"}
+AG_INSTALL_DIR=${AG_INSTALL_DIR%/}
 AG_RELEASE_BASE_URL=${AG_RELEASE_BASE_URL:-}
 UNINSTALL=0
 for arg in "$@"; do
@@ -45,7 +46,67 @@ download() {
     fi
 }
 
-manifest_path() { printf '%s/../share/atomic-glance/installed-files.txt' "$AG_INSTALL_DIR"; }
+manifest_path() { printf '%s/share/atomic-glance/installed-files.txt' "$(dirname "$AG_INSTALL_DIR")"; }
+
+desktop_escape() {
+    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/`/\\`/g' -e 's/\$/\\$/g' -e 's/%/%%/g'
+}
+
+refresh_desktop_caches() {
+    apps_dir="${XDG_DATA_HOME:-"$HOME/.local/share"}/applications"
+    icons_dir="${XDG_DATA_HOME:-"$HOME/.local/share"}/icons/hicolor"
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database "$apps_dir" >/dev/null 2>&1 || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -f -t "$icons_dir" >/dev/null 2>&1 || true
+    fi
+}
+
+install_linux_desktop_entry() {
+    data_home="${XDG_DATA_HOME:-"$HOME/.local/share"}"
+    apps_dir="$data_home/applications"
+    icons_dir="$data_home/icons/hicolor/scalable/apps"
+    desktop_file="$apps_dir/dev.atomicglance.AtomicGlance.desktop"
+    icon_file="$icons_dir/atomic-glance.svg"
+    mkdir -p "$apps_dir" "$icons_dir" || fail "could not create desktop integration directories"
+    cat > "$icon_file" <<'ATOMIC_GLANCE_ICON'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">Atomic Glance</title>
+  <desc id="desc">A circular vermilion stamp enclosing an index card with a nucleus dot.</desc>
+  <g id="seal">
+    <circle id="seal-face" cx="256" cy="256" r="234" fill="#f8f9f4" stroke="#b8431f" stroke-width="18"/>
+    <circle id="seal-ring" cx="256" cy="256" r="164" fill="none" stroke="#b8431f" stroke-width="8"/>
+    <g id="seal-card">
+      <path d="M 168 162 H 268 Q 284 162 284 178 V 200 H 344 Q 360 200 360 216 V 350 Q 360 366 344 366 H 168 Q 152 366 152 350 V 178 Q 152 162 168 162 Z" fill="#f8f9f4" stroke="#b8431f" stroke-width="16" stroke-linejoin="round"/>
+      <circle cx="256" cy="283" r="36" fill="#b8431f"/>
+    </g>
+  </g>
+</svg>
+ATOMIC_GLANCE_ICON
+    exec_path=$(desktop_escape "$AG_INSTALL_DIR/atomic-glance")
+    icon_path=$(desktop_escape "$icon_file")
+    cat > "$desktop_file.tmp" <<EOF
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Atomic Glance
+GenericName=PDF Reader
+Comment=Fast, keyboard-first PDF reader with Lua extensions
+Exec="$exec_path" %F
+Icon=$icon_path
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+Keywords=PDF;Reader;Document;
+StartupNotify=true
+StartupWMClass=dev.atomicglance.AtomicGlance
+EOF
+    mv "$desktop_file.tmp" "$desktop_file" || fail "could not install $desktop_file"
+    printf '%s\n' "$desktop_file" >> "$installed"
+    printf '%s\n' "$icon_file" >> "$installed"
+    refresh_desktop_caches
+}
 
 do_uninstall() {
     manifest=$(manifest_path)
@@ -61,8 +122,10 @@ do_uninstall() {
         dir=$(dirname "$item")
         rmdir "$dir" 2>/dev/null || true
     done < "$manifest"
+    manifest_dir=$(dirname "$manifest")
     rm -f "$manifest"
-    rmdir "$(dirname "$manifest")" 2>/dev/null || true
+    find "$manifest_dir" -depth -type d -empty -delete 2>/dev/null || true
+    refresh_desktop_caches
     info "uninstalled Atomic Glance from $AG_INSTALL_DIR"
 }
 
@@ -147,7 +210,7 @@ if ! "$STAGE/bin/atomic-glance-cli" version >/dev/null 2>&1; then
 fi
 
 mkdir -p "$AG_INSTALL_DIR"
-DATA_DIR="${AG_INSTALL_DIR%/}/../share/atomic-glance"
+DATA_DIR="$(dirname "$AG_INSTALL_DIR")/share/atomic-glance"
 mkdir -p "$DATA_DIR"
 
 installed=$DATA_DIR/installed-files.txt
@@ -173,6 +236,10 @@ if [ -f "$STAGE/UNINSTALL.sh" ]; then
     cp "$STAGE/UNINSTALL.sh" "$AG_INSTALL_DIR/UNINSTALL.sh"
     chmod 755 "$AG_INSTALL_DIR/UNINSTALL.sh"
     printf '%s\n' "$AG_INSTALL_DIR/UNINSTALL.sh" >> "$installed"
+fi
+
+if [ "$PLATFORM" = "linux" ]; then
+    install_linux_desktop_entry
 fi
 
 "$AG_INSTALL_DIR/atomic-glance-cli" version >/dev/null 2>&1 || fail "installed CLI failed its version check"

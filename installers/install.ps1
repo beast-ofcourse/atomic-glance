@@ -120,6 +120,15 @@ try {
         Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
         $files.Add($dest)
     }
+    $startMenuShortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Atomic Glance.lnk'
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($startMenuShortcut)
+    $shortcut.TargetPath = Join-Path $InstallDir 'atomic-glance.exe'
+    $shortcut.WorkingDirectory = $InstallDir
+    $shortcut.IconLocation = (Join-Path $InstallDir 'atomic-glance.exe') + ',0'
+    $shortcut.Description = 'Fast, keyboard-first PDF reader'
+    $shortcut.Save()
+    $files.Add($startMenuShortcut)
     $ExtSrc = Join-Path $Stage.FullName 'share\atomic-glance\extensions'
     if (Test-Path $ExtSrc) {
         $ExtDest = Join-Path $DataDir 'extensions'

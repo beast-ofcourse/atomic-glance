@@ -18,6 +18,7 @@ Both installers:
 - Detect OS and CPU architecture (`x86_64`/`arm64` on Unix, `x64`/`arm64` on Windows).
 - Resolve the latest GitHub Release (or use `AG_VERSION`), download the matching archive and `SHA256SUMS.txt`, and **verify the SHA-256 checksum before extracting**.
 - Install `atomic-glance`, `atomic-glance-cli`, and bundled Lua extensions into an isolated directory, verify the CLI with `--version`, and write an installed-files manifest.
+- Register the desktop launcher entry: on Linux, write `dev.atomicglance.AtomicGlance.desktop` to `${XDG_DATA_HOME:-$HOME/.local/share}/applications` plus the application icon under `icons/hicolor/scalable/apps/atomic-glance.svg`; on Windows, create an **Atomic Glance** Start Menu shortcut. Uninstall removes the launcher entry, icon, and shortcut.
 - Fail gracefully on unsupported platforms, missing download tools, network errors, and checksum mismatches, cleaning up temporary files.
 
 ### Environment overrides
@@ -80,7 +81,7 @@ $env:AG_UNINSTALL='1'; irm https://raw.githubusercontent.com/beast-ofcourse/atom
 # or: & "$env:LOCALAPPDATA\Programs\AtomicGlance\UNINSTALL.ps1"
 ```
 
-The uninstaller removes every file listed in the installed manifest, removes the User `PATH` entry on Windows, and cleans up empty directories.
+The uninstaller removes every file listed in the installed manifest (including the Linux desktop entry/icon and the Windows Start Menu shortcut), removes the User `PATH` entry on Windows, and cleans up empty directories.
 
 ## Build from source
 

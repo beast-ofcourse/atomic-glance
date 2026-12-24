@@ -107,9 +107,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Windows installer failed" }
             & (Join-Path $env:AG_INSTALL_DIR "atomic-glance-cli.exe") version
             if ($LASTEXITCODE -ne 0) { throw "Installed CLI failed" }
+            $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Atomic Glance.lnk'
+            if (-not (Test-Path -LiteralPath $shortcut)) { throw "Start Menu shortcut was not created" }
             & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\installers\install.ps1 -Uninstall
             if ($LASTEXITCODE -ne 0) { throw "Windows uninstall failed" }
             if (Test-Path (Join-Path $env:AG_INSTALL_DIR "atomic-glance-cli.exe")) { throw "Uninstall left the CLI behind" }
+            if (Test-Path -LiteralPath $shortcut) { throw "Uninstall left the Start Menu shortcut behind" }
           } finally {
             if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
           }
@@ -146,7 +149,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build pkg-config libgtk-4-dev liblua5.4-dev \
-            zlib1g-dev libfreetype-dev liblcms2-dev libssl-dev python3
+            zlib1g-dev libfreetype-dev liblcms2-dev libssl-dev python3 desktop-file-utils
       - name: Build release binaries
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON
@@ -169,8 +172,13 @@ jobs:
           SERVER_PID=$!
           trap 'kill $SERVER_PID' EXIT
           sleep 1
-          AG_RELEASE_BASE_URL=http://127.0.0.1:8123 AG_VERSION=0.1.0 \
+          XDG_DATA_HOME="$RUNNER_TEMP/ag-data" AG_RELEASE_BASE_URL=http://127.0.0.1:8123 AG_VERSION=0.1.0 \
             AG_INSTALL_DIR="$RUNNER_TEMP/ag-install/bin" sh installers/install.sh
           "$RUNNER_TEMP/ag-install/bin/atomic-glance-cli" version
-          AG_INSTALL_DIR="$RUNNER_TEMP/ag-install/bin" sh installers/install.sh --uninstall
+          test -f "$RUNNER_TEMP/ag-data/applications/dev.atomicglance.AtomicGlance.desktop"
+          test -f "$RUNNER_TEMP/ag-data/icons/hicolor/scalable/apps/atomic-glance.svg"
+          desktop-file-validate "$RUNNER_TEMP/ag-data/applications/dev.atomicglance.AtomicGlance.desktop"
+          XDG_DATA_HOME="$RUNNER_TEMP/ag-data" AG_INSTALL_DIR="$RUNNER_TEMP/ag-install/bin" sh installers/install.sh --uninstall
           test ! -e "$RUNNER_TEMP/ag-install/bin/atomic-glance-cli"
+          test ! -e "$RUNNER_TEMP/ag-data/applications/dev.atomicglance.AtomicGlance.desktop"
+          test ! -e "$RUNNER_TEMP/ag-data/icons/hicolor/scalable/apps/atomic-glance.svg"

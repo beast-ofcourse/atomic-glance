@@ -4,6 +4,10 @@ All notable changes to Atomic Glance are documented in this file. The format is 
 
 ## [Unreleased]
 
+### Added
+
+- Desktop integration in the installers: Linux installs a `.desktop` launcher entry and application icon; Windows creates a Start Menu shortcut. Uninstall removes them.
+
 ## [0.1.1] - 2026-12-24
 
 ### Fixed

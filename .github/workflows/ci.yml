@@ -77,6 +77,36 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DAG_BUILD_UI=ON
           cmake --build build -j
           ctest --test-dir build --output-on-failure
+      - name: Package and verify Windows archive
+        shell: msys2 {0}
+        env:
+          SOURCE_DATE_EPOCH: "1700000000"
+        run: |
+          bash scripts/bundle_windows_runtime.sh build/runtime build/atomic-glance.exe build/atomic-glance-cli.exe
+          python3 scripts/package_release.py --build-dir build --version 0.1.0 --os windows --arch x64 --out-dir dist --runtime-dir build/runtime
+          cd dist
+          sha256sum -c SHA256SUMS.txt
+          python3 -c "import zipfile; zipfile.ZipFile('atomic-glance-0.1.0-windows-x64.zip').extractall('extract')"
+          ./extract/atomic-glance-0.1.0-windows-x64/bin/atomic-glance-cli.exe version
+      - name: Windows installer smoke test
+        shell: pwsh
+        run: |
+          $server = Start-Process -FilePath "python" -ArgumentList "-m","http.server","8124","--directory","dist" -PassThru -WindowStyle Hidden
+          try {
+            Start-Sleep -Seconds 1
+            $env:AG_RELEASE_BASE_URL = "http://127.0.0.1:8124"
+            $env:AG_VERSION = "0.1.0"
+            $env:AG_INSTALL_DIR = Join-Path $env:RUNNER_TEMP "ag-install"
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\installers\install.ps1
+            if ($LASTEXITCODE -ne 0) { throw "Windows installer failed" }
+            & (Join-Path $env:AG_INSTALL_DIR "atomic-glance-cli.exe") version
+            if ($LASTEXITCODE -ne 0) { throw "Installed CLI failed" }
+            & powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\installers\install.ps1 -Uninstall
+            if ($LASTEXITCODE -ne 0) { throw "Windows uninstall failed" }
+            if (Test-Path (Join-Path $env:AG_INSTALL_DIR "atomic-glance-cli.exe")) { throw "Uninstall left the CLI behind" }
+          } finally {
+            if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
+          }
 
   sanitizers:
     name: Linux (ASan + UBSan)

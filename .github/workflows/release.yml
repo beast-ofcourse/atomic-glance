@@ -177,6 +177,8 @@ jobs:
             -DCMAKE_CXX_FLAGS="-O2 -ffp-contract=off"
           cmake --build build -j
           ctest --test-dir build --output-on-failure
+          bash scripts/bundle_windows_runtime.sh build/runtime \
+            build/atomic-glance.exe build/atomic-glance-cli.exe
       - name: Authenticode sign (when certificate is configured)
         if: ${{ env.WINDOWS_CERTIFICATE_BASE64 != '' && env.WINDOWS_CERTIFICATE_PASSWORD != '' }}
         shell: pwsh
@@ -197,7 +199,7 @@ jobs:
           VERSION="${{ github.event.inputs.tag || github.ref_name }}"
           VERSION="${VERSION#v}"
           python3 scripts/package_release.py --build-dir build --version "$VERSION" \
-            --os windows --arch x64 --out-dir dist
+            --os windows --arch x64 --out-dir dist --runtime-dir build/runtime
       - uses: actions/upload-artifact@v4
         with:
           name: release-windows-x64
@@ -214,19 +216,23 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-          merge-multiple: true
-      - name: Merge checksums and verify archives
-        working-directory: artifacts
+      - name: Collect release assets and verify archives
         run: |
-          cat SHA256SUMS.txt | sort -u > SHA256SUMS.merged
-          mv SHA256SUMS.merged SHA256SUMS.txt
+          mkdir -p release
+          find artifacts -type f \( -name '*.tar.gz' -o -name '*.zip' -o -name '*.asc' \) \
+            -exec cp -t release {} +
+          cd release
+          find . -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.zip' \) -printf '%f\n' \
+            | sort | xargs sha256sum > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          ls -la
       - name: Create versioned release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           generate_release_notes: true
-          files: artifacts/*
+          files: release/*
           body: |
             ## Atomic Glance ${{ github.event.inputs.tag || github.ref_name }}
 

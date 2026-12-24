@@ -70,19 +70,22 @@ def make_zip(source: Path, archive: Path, epoch: int) -> None:
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         root_name = source.name
         root_info = zipfile.ZipInfo(filename=root_name + "/", date_time=date_time)
-        root_info.external_attr = 0o755 << 16
+        root_info.external_attr = (0o040755 << 16)
         root_info.create_system = 3
         zf.writestr(root_info, b"")
         for path in sorted(source.rglob("*")):
             rel = Path(root_name) / path.relative_to(source)
+            if path.is_dir():
+                info = zipfile.ZipInfo(filename=rel.as_posix() + "/", date_time=date_time)
+                info.external_attr = (0o040755 << 16)
+                zf.writestr(info, b"")
+                continue
             info = zipfile.ZipInfo(filename=rel.as_posix(), date_time=date_time)
             info.compress_type = zipfile.ZIP_DEFLATED
-            info.external_attr = (0o755 if path.is_dir() or path.suffix == ".sh" else 0o644) << 16
+            mode = 0o100755 if path.suffix in {"", ".sh"} else 0o100644
+            info.external_attr = (mode << 16)
             info.create_system = 3
-            if path.is_dir():
-                zf.writestr(info, b"")
-            else:
-                zf.writestr(info, path.read_bytes())
+            zf.writestr(info, path.read_bytes())
 
 
 def main() -> int:
@@ -92,6 +95,8 @@ def main() -> int:
     parser.add_argument("--os", required=True, choices=["linux", "macos", "windows"])
     parser.add_argument("--arch", required=True)
     parser.add_argument("--out-dir", required=True, type=Path)
+    parser.add_argument("--runtime-dir", type=Path,
+                        help="Optional directory whose contents (DLLs, share/, lib/) are merged into the archive root")
     args = parser.parse_args()
 
     build_dir: Path = args.build_dir
@@ -131,6 +136,22 @@ def main() -> int:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, target)
                 files.append(rel.as_posix())
+
+    if args.runtime_dir is not None:
+        if not args.runtime_dir.is_dir():
+            raise SystemExit(f"missing runtime directory: {args.runtime_dir}")
+        runtime_root = args.runtime_dir.resolve()
+        for path in sorted(runtime_root.rglob("*")):
+            rel = path.relative_to(runtime_root)
+            target = root / rel
+            if path.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+            rel_posix = rel.as_posix()
+            if rel_posix not in files:
+                files.append(rel_posix)
 
     for name in ARCHIVE_DOCS:
         doc = ROOT / name

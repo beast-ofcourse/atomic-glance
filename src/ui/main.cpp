@@ -4,7 +4,13 @@
 #include <string>
 
 #include "core/config.hpp"
+#include "core/platform_paths.hpp"
 #include "ui/app_window.hpp"
+
+#ifdef _WIN32
+#include <filesystem>
+#include <system_error>
+#endif
 
 namespace {
 
@@ -68,9 +74,43 @@ void print_help() {
         ag::kAppName, ag::kVersion);
 }
 
+#ifdef _WIN32
+void configure_runtime_prefix() {
+    const std::string exe_dir = ag::executable_dir();
+    if (exe_dir.empty()) return;
+    const std::filesystem::path root(exe_dir);
+    const std::filesystem::path candidates[] = {root, root.parent_path()};
+    std::error_code ec;
+    for (const auto& candidate : candidates) {
+        const auto schema_dir = candidate / "share" / "glib-2.0" / "schemas";
+        if (!std::filesystem::is_directory(schema_dir, ec)) continue;
+        if (g_getenv("GTK_DATA_PREFIX") == nullptr) {
+            g_setenv("GTK_DATA_PREFIX", candidate.generic_string().c_str(), TRUE);
+        }
+        if (g_getenv("GSETTINGS_SCHEMA_DIR") == nullptr) {
+            g_setenv("GSETTINGS_SCHEMA_DIR", schema_dir.generic_string().c_str(), TRUE);
+        }
+        const auto data_dir = candidate / "share";
+        const char* existing = g_getenv("XDG_DATA_DIRS");
+        const std::string data_dirs = existing == nullptr || *existing == '\0'
+            ? data_dir.generic_string()
+            : data_dir.generic_string() + G_SEARCHPATH_SEPARATOR_S + existing;
+        g_setenv("XDG_DATA_DIRS", data_dirs.c_str(), TRUE);
+        const auto pixbuf_cache = candidate / "lib" / "gdk-pixbuf-2.0" / "loaders.cache";
+        if (g_getenv("GDK_PIXBUF_MODULE_FILE") == nullptr && std::filesystem::is_regular_file(pixbuf_cache, ec)) {
+            g_setenv("GDK_PIXBUF_MODULE_FILE", pixbuf_cache.generic_string().c_str(), TRUE);
+        }
+        return;
+    }
+}
+#endif
+
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    configure_runtime_prefix();
+#endif
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--help" || arg == "-h") {

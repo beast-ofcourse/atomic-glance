@@ -132,6 +132,17 @@ tar -xzf "$TMPDIR/$ASSET" -C "$TMPDIR/extract" || fail "failed to extract $ASSET
 STAGE=$(find "$TMPDIR/extract" -mindepth 1 -maxdepth 1 -type d | head -n 1)
 [ -n "$STAGE" ] && [ -d "$STAGE/bin" ] || fail "archive is missing bin/"
 
+if ! "$STAGE/bin/atomic-glance-cli" version >/dev/null 2>&1; then
+    missing=""
+    if command -v ldd >/dev/null 2>&1; then
+        missing=$(ldd "$STAGE/bin/atomic-glance-cli" 2>/dev/null | awk '/not found/ {print $1}' | tr '\n' ' ' | sed 's/ $//')
+    fi
+    if [ -n "$missing" ]; then
+        fail "release binary requires missing shared libraries: $missing (install the runtime prerequisites in docs/INSTALLATION.md)"
+    fi
+    fail "release binary failed its startup check on this system"
+fi
+
 mkdir -p "$AG_INSTALL_DIR"
 DATA_DIR="${AG_INSTALL_DIR%/}/../share/atomic-glance"
 mkdir -p "$DATA_DIR"

@@ -5,8 +5,8 @@ Releases are automated by `.github/workflows/release.yml`.
 ## Steps
 
 1. Update `CHANGELOG.md` and the `project(... VERSION ...)` in `CMakeLists.txt` and `src/core/config.hpp` (`kVersion`).
-2. Ensure CI is green on `main` (`.github/workflows/ci.yml` builds Linux/macOS/Windows, runs sanitizers, verifies deterministic packaging and the Unix installer end-to-end).
-3. Create and push an annotated version tag:
+2. Ensure CI is green on `main` (`.github/workflows/ci.yml` builds Linux/macOS/Windows, runs sanitizers, verifies deterministic packaging plus the Unix and Windows installers end-to-end).
+3. Commit any release fixes, then create and push an annotated version tag pointing at that commit:
    ```bash
    git tag -a v0.1.0 -m "Atomic Glance 0.1.0"
    git push origin v0.1.0
@@ -15,14 +15,14 @@ Releases are automated by `.github/workflows/release.yml`.
 
 ## What the release workflow does
 
-- Builds optimized Release binaries on `ubuntu-22.04` (x86_64), `ubuntu-24.04-arm` (arm64), `macos-13` (x86_64), `macos-14` (arm64), and `windows-2022` (MSYS2 UCRT64, x64).
+- Builds optimized Release binaries on `ubuntu-24.04` (x86_64), `ubuntu-24.04-arm` (arm64), `macos-15-intel` (x86_64), `macos-15` (arm64), and `windows-2022` (MSYS2 UCRT64, x64).
 - Uses `SOURCE_DATE_EPOCH` and `-ffile-prefix-map` plus deterministic packaging for reproducible archives.
 - Runs `ctest` on every platform.
 - Signs where credentials are configured:
   - **Linux:** optional GPG detached `.asc` signatures (`GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`).
   - **macOS:** Developer ID `codesign` (`APPLE_CERTIFICATE_P12`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`) with optional notarization (`APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`); ad-hoc `codesign -s -` otherwise.
   - **Windows:** Authenticode `signtool` with SHA-256 timestamping (`WINDOWS_CERTIFICATE_BASE64`, `WINDOWS_CERTIFICATE_PASSWORD`); unsigned otherwise.
-- Produces `.tar.gz` (Linux/macOS), `.zip` (Windows), merged `SHA256SUMS.txt`, and publishes a versioned GitHub Release with install instructions.
+- Produces `.tar.gz` (Linux/macOS) and `.zip` (Windows, with bundled DLLs and GTK runtime data), merges every archive into one `SHA256SUMS.txt`, verifies it with `sha256sum -c`, and publishes a versioned GitHub Release with install instructions.
 
 ## Required repository secrets (optional but recommended)
 

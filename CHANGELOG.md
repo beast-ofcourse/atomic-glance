@@ -22,7 +22,7 @@ All notable changes to Atomic Glance are documented in this file. The format is 
 - Sandboxed Lua extension runtime, GTK4 UI with light/dark themes, search, bookmarks, thumbnails, command palette.
 - Reference-image regression suite (18 MuPDF parity cases) and deterministic fuzz tests.
 - Competitive benchmark harness (`engine-bench`) and performance/architecture documentation.
-- Cross-platform CI, reproducible release packaging, checksum-verified installers, and uninstall support.
+- Cross-platform CI, reproducible release packaging, self-contained Windows archives, checksum-verified installers, and clean uninstall support.
 
 ### Known limitations
 

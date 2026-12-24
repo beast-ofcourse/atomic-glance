@@ -28,29 +28,30 @@ std::string lower(std::string value) {
     return value;
 }
 
-std::string base_font_path(const std::string& base_font, int flags, bool bold_override) {
+std::vector<std::string> base_font_candidates(const std::string& base_font, int flags, bool bold_override) {
     const std::string name = lower(base_font.substr(0, base_font.find('+')));
     const bool bold = bold_override || name.find("bold") != std::string::npos || name.find("black") != std::string::npos ||
                       (flags & 262144) != 0;
     const bool italic = name.find("italic") != std::string::npos || name.find("oblique") != std::string::npos;
-    const char* family = "liberation-sans-fonts/LiberationSans";
-    if (name.find("times") != std::string::npos || name.find("serif") != std::string::npos ||
-        name.find("georgia") != std::string::npos || name.find("roman") != std::string::npos) {
-        family = "liberation-serif-fonts/LiberationSerif";
-    } else if (name.find("courier") != std::string::npos || name.find("mono") != std::string::npos) {
-        family = "liberation-mono-fonts/LiberationMono";
+    const bool serif = name.find("times") != std::string::npos || name.find("serif") != std::string::npos ||
+                       name.find("georgia") != std::string::npos || name.find("roman") != std::string::npos;
+    const bool mono = name.find("courier") != std::string::npos || name.find("mono") != std::string::npos;
+    const char* family = mono ? "LiberationMono" : (serif ? "LiberationSerif" : "LiberationSans");
+    std::string suffix = bold && italic ? "-BoldItalic.ttf" : bold ? "-Bold.ttf" : italic ? "-Italic.ttf" : "-Regular.ttf";
+    std::vector<std::string> candidates;
+    for (const char* dir : {"/usr/share/fonts/liberation-sans-fonts/", "/usr/share/fonts/liberation-serif-fonts/",
+                            "/usr/share/fonts/liberation-mono-fonts/", "/usr/share/fonts/truetype/liberation2/",
+                            "/usr/share/fonts/truetype/liberation/", "/usr/local/share/fonts/"}) {
+        candidates.emplace_back(std::string(dir) + family + suffix);
     }
-    std::string suffix = "";
-    if (bold && italic) {
-        suffix = "-BoldItalic.ttf";
-    } else if (bold) {
-        suffix = "-Bold.ttf";
-    } else if (italic) {
-        suffix = "-Italic.ttf";
-    } else {
-        suffix = "-Regular.ttf";
-    }
-    return std::string("/usr/share/fonts/") + family + suffix;
+    std::string win_file = "C:/Windows/Fonts/";
+    win_file += mono ? (bold || italic ? "courbd.ttf" : "cour.ttf")
+                     : (serif ? (bold && italic ? "timesbi.ttf" : bold ? "timesbd.ttf" : italic ? "timesi.ttf" : "times.ttf")
+                              : (bold && italic ? "ariblk.ttf" : bold ? "arialbd.ttf" : italic ? "ariali.ttf" : "arial.ttf"));
+    candidates.push_back(win_file);
+    candidates.emplace_back("/System/Library/Fonts/Supplemental/Arial.ttf");
+    candidates.emplace_back("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+    return candidates;
 }
 
 bool read_binary(const std::string& path, std::vector<std::uint8_t>& out) {
@@ -424,6 +425,7 @@ void Font::select_direct_charmap() {
 void Font::select_unicode_charmap() {
     auto* face = static_cast<FT_Face>(face_);
     direct_charmap_ = false;
+    if (face == nullptr) return;
     if (FT_Select_Charmap(face, FT_ENCODING_UNICODE) == 0) return;
     for (int i = 0; i < face->num_charmaps; ++i) {
         const auto encoding = face->charmaps[i]->encoding;
@@ -560,12 +562,8 @@ std::shared_ptr<Font> Font::load(const File& file, const Object& font_object) {
                                       : std::string();
     if (!font->embedded_) {
         const bool force_bold = (font->flags_ & 262144) != 0 || lower(base_font).find("bold") != std::string::npos;
-        std::string path = base_font_path(base_font, font->flags_, force_bold);
-        if (!std::filesystem::exists(path)) {
-            path = "/usr/share/fonts/liberation-sans-fonts/LiberationSans-Regular.ttf";
-        }
-        if (!read_binary(path, font->font_bytes_)) {
-            font->font_bytes_.clear();
+        for (const std::string& path : base_font_candidates(base_font, font->flags_, force_bold)) {
+            if (read_binary(path, font->font_bytes_)) break;
         }
     }
 
